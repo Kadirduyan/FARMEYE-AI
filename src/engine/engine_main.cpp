@@ -30,9 +30,9 @@ std::string idFmt(int id)
 std::string defaultModelPath()
 {
 #if defined(FARMEYE_SOURCE_DIR)
-    return std::string(FARMEYE_SOURCE_DIR) + "/models/yolov8n_fp16.engine";
+    return std::string(FARMEYE_SOURCE_DIR) + "/models/yolov8n.onnx";
 #else
-    return "models/yolov8n_fp16.engine";
+    return "models/yolov8n.onnx";
 #endif
 }
 
@@ -45,7 +45,7 @@ void printUsage(const char *argv0)
         << "  " << argv0 << " webcam:0\n"
         << "  " << argv0 << " C:/path/video.mp4\n"
         << "  " << argv0 << " rtsp://ip/stream\n"
-        << "Opsiyonel 2. arguman: model (.engine veya .onnx)\n";
+        << "Opsiyonel 2. arguman: model (.onnx)\n";
 }
 
 } // namespace

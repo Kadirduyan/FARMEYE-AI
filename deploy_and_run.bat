@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-cd /d C:\FarmEye\FARMEYE-AI\build-ui
+cd /d "%~dp0build-ui" || (echo build-ui yok: once build_ui.bat calistirin & exit /b 1)
 
 set "VCPKG_QT=C:\vcpkg\installed\x64-windows"
 set "GST=%LOCALAPPDATA%\Programs\gstreamer\1.0\msvc_x86_64"
@@ -38,6 +38,6 @@ set "GST_PLUGIN_PATH=%GST%\lib\gstreamer-1.0"
 set "GI_TYPELIB_PATH=%GST%\lib\girepository-1.0"
 
 echo === Launch ===
-start "" /D "C:\FarmEye\FARMEYE-AI\build-ui" FarmEyeAI.exe
+start "" /D "%~dp0build-ui" FarmEyeAI.exe
 echo LAUNCHED
 exit /b 0

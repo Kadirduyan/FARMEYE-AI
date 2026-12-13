@@ -107,7 +107,7 @@ if len(existing_onden) < 20 and VID_DIR.exists():
 else:
     print(f"[2/4] 'onden' klasöründe {len(existing_onden)} fotoğraf mevcut.")
 
-# Bozuk Türkçe karakterli boş 'önden' klasörünü temizle (PROJE_YAPISI.txt notuna uygun)
+# Bozuk Türkçe karakterli boş 'önden' klasörünü temizle
 bad_onden = FOTO_ROOT / "önden"
 if bad_onden.exists() and not any(bad_onden.iterdir()):
     try:

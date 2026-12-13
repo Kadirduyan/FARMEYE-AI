@@ -18,16 +18,6 @@ std::string resolveOnnxPath(const std::string &modelPath)
     if (p.extension() == ".onnx" && fs::exists(p)) {
         return p.string();
     }
-    if (p.extension() == ".engine") {
-        fs::path onnx = p;
-        onnx.replace_extension(".onnx");
-        if (fs::exists(onnx)) {
-            std::cout << "[InferenceEngine] .engine verildi; OpenCV DNN icin "
-                      << onnx.string() << " yukleniyor.\n"
-                      << "  (TensorRT C++ SDK gelince .engine dogrudan kullanilacak)\n";
-            return onnx.string();
-        }
-    }
     // models/yolov8n.onnx fallback yaninda
     fs::path sibling = p.parent_path() / "yolov8n.onnx";
     if (fs::exists(sibling)) {

@@ -109,6 +109,9 @@ FARMEYE-AI/
 │   ├── yolov8s.onnx                # Genel model: orta hızlı bilgisayarlar için
 │   ├── yolov8n.onnx                # Genel model: yavaş bilgisayarlar için
 │   └── yolov8n_cow.onnx            # Çiftlik veri setiyle eğitilmiş özel inek ONNX modeli
+├── docs/                           # Motor ve GStreamer anlatımı, geliştirme günlüğü, ekran görüntüleri
+├── build_ui.bat                    # Windows: derleme
+├── deploy_and_run.bat              # Windows: gerekli DLL'leri kopyalama ve çalıştırma
 ├── src/
 │   ├── main.cpp                    # Qt6 masaüstü uygulaması giriş noktası
 │   ├── app/
@@ -135,6 +138,7 @@ FARMEYE-AI/
 ├── tests/
 │   └── test_behavior.cpp           # Davranış, veritabanı ve model birleştirme testleri
 └── scripts/
+    ├── auto_label_cows.py          # Fotoğrafları genel modelle otomatik etiketleme
     ├── prepare_and_train_yolo.py   # Eksik etiket tamamlama, CBVD-5 dönüşümü ve veri seti hazırlama
     ├── train_cow_model.py          # YOLOv8 özel inek modeli eğitimi ve ONNX dışa aktarımı
     └── capture_ui_screenshots.py   # Çoklu kamera davranış analizi ve ekran görüntüsü üretici
@@ -173,7 +177,7 @@ cmake --build build --config Release
 
 ### Çalıştırma
 ```bash
-# Masaüstü Qt6 Arayüzü (Windows)
+# Masaüstü Qt6 Arayüzü (Windows) — önce build_ui.bat ile derleyin
 deploy_and_run.bat
 
 # Konsol Motoru (Headless)

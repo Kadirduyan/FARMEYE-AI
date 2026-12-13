@@ -2,7 +2,6 @@
 
 // InferenceEngine — YOLOv8 nano tespit.
 // Not: TensorRT C++ SDK header'ları bu PC'de yok; OpenCV DNN + yolov8n.onnx kullanılır.
-// models/yolov8n_fp16.engine TensorRT ile üretildi (Python); C++ SDK gelince aynı API'ye bağlanır.
 
 #include <cstdint>
 #include <string>
@@ -24,7 +23,7 @@ public:
     InferenceEngine() = default;
     ~InferenceEngine();
 
-    // .onnx yolu (önerilen). .engine verilirse aynı klasördeki .onnx denenir.
+    // .onnx yolu; dosya yoksa aynı klasördeki yolov8n.onnx denenir.
     bool loadEngine(const std::string &modelPath);
     // Klasördeki genel modelleri büyükten küçüğe dener (yolov8m → s → n); bu bilgisayarda
     // kare başına maxMs'den yavaş kalanı atlayıp küçüğüne geçer. En küçük model hep kabul edilir.

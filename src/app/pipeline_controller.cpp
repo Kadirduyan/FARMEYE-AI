@@ -221,9 +221,9 @@ private:
         }
         if (model.isEmpty()) {
 #if defined(FARMEYE_SOURCE_DIR)
-            model = QStringLiteral(FARMEYE_SOURCE_DIR) + QStringLiteral("/models/yolov8n_fp16.engine");
+            model = QStringLiteral(FARMEYE_SOURCE_DIR) + QStringLiteral("/models/yolov8n.onnx");
 #else
-            model = QStringLiteral("models/yolov8n_fp16.engine");
+            model = QStringLiteral("models/yolov8n.onnx");
 #endif
         }
         return model;
