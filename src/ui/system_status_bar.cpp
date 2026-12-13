@@ -95,8 +95,7 @@ void SystemStatusBar::updateStats(const SystemStats &stats)
 {
     m_sparkCpu->push(stats.cpuPercent);
     m_sparkGpu->push(stats.gpuPercent);
-    const double ag = stats.netMbps > 0.1 ? stats.netMbps : (stats.cpuPercent * 0.55 + stats.ramPercent * 0.25);
-    m_sparkNet->push(ag);
+    m_sparkNet->push(stats.netMbps);
     if (m_cpuVal) {
         m_cpuVal->setText(QStringLiteral("%1%").arg(stats.cpuPercent, 0, 'f', 0));
     }
@@ -104,7 +103,7 @@ void SystemStatusBar::updateStats(const SystemStats &stats)
         m_gpuVal->setText(QStringLiteral("%1%").arg(stats.gpuPercent, 0, 'f', 0));
     }
     if (m_agVal) {
-        m_agVal->setText(QStringLiteral("%1 Mbps").arg(ag, 0, 'f', 0));
+        m_agVal->setText(QStringLiteral("%1 Mbps").arg(stats.netMbps, 0, 'f', 1));
     }
 }
 

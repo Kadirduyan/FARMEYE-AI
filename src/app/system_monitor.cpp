@@ -2,7 +2,16 @@
 
 #ifdef _WIN32
 #  define WIN32_LEAN_AND_MEAN
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <winsock2.h>
+#  include <ws2ipdef.h>
 #  include <windows.h>
+#  include <iphlpapi.h>
+#  include <netioapi.h>
+#else
+#  include <QFile>
 #endif
 
 #include <QMetaType>
@@ -10,6 +19,44 @@
 #include <algorithm>
 
 namespace farmeye {
+
+namespace {
+
+// Açılıştan beri ağ kartlarından geçen toplam bayt (gelen + giden)
+quint64 totalNetBytes()
+{
+    quint64 total = 0;
+#ifdef _WIN32
+    PMIB_IF_TABLE2 table = nullptr;
+    if (GetIfTable2(&table) == NO_ERROR) {
+        for (ULONG i = 0; i < table->NumEntries; ++i) {
+            const MIB_IF_ROW2 &row = table->Table[i];
+            // Sanal bağdaştırıcılar aynı trafiği ikinci kez sayar; yalnız fiziksel kartlar
+            if (row.InterfaceAndOperStatusFlags.HardwareInterface && row.OperStatus == IfOperStatusUp) {
+                total += row.InOctets + row.OutOctets;
+            }
+        }
+        FreeMibTable(table);
+    }
+#else
+    QFile f(QStringLiteral("/proc/net/dev"));
+    if (f.open(QIODevice::ReadOnly)) {
+        for (const QByteArray &line : f.readAll().split('\n')) {
+            const int colon = line.indexOf(':');
+            if (colon < 0 || line.left(colon).trimmed() == "lo") {
+                continue;
+            }
+            const QList<QByteArray> cols = line.mid(colon + 1).simplified().split(' ');
+            if (cols.size() >= 9) {
+                total += cols[0].toULongLong() + cols[8].toULongLong();
+            }
+        }
+    }
+#endif
+    return total;
+}
+
+} // namespace
 
 SystemMonitor::SystemMonitor(QObject *parent)
     : QObject(parent)
@@ -48,6 +95,25 @@ void SystemMonitor::tick()
     if (GlobalMemoryStatusEx(&mem)) {
         s.ramPercent = static_cast<double>(mem.dwMemoryLoad);
     }
+#else
+    QFile stat(QStringLiteral("/proc/stat"));
+    if (stat.open(QIODevice::ReadOnly)) {
+        // cpu user nice system idle iowait irq softirq steal
+        const QList<QByteArray> c = stat.readLine().simplified().split(' ');
+        if (c.size() >= 9) {
+            quint64 total = 0;
+            for (int i = 1; i <= 8; ++i) {
+                total += c[i].toULongLong();
+            }
+            const quint64 idle = c[4].toULongLong() + c[5].toULongLong();
+            if (m_hasPrev && total > m_prevTotal && idle >= m_prevIdle) {
+                s.cpuPercent = (1.0 - static_cast<double>(idle - m_prevIdle) / (total - m_prevTotal)) * 100.0;
+            }
+            m_prevIdle = idle;
+            m_prevTotal = total;
+            m_hasPrev = true;
+        }
+    }
 #endif
 
     QProcess p;
@@ -62,7 +128,13 @@ void SystemMonitor::tick()
         }
     }
 
-    s.netMbps = 0; // placeholder
+    const quint64 bytes = totalNetBytes();
+    if (m_netTimer.isValid() && bytes >= m_prevNetBytes) {
+        const double sec = (std::max)(0.001, m_netTimer.elapsed() / 1000.0);
+        s.netMbps = (bytes - m_prevNetBytes) * 8.0 / 1e6 / sec;
+    }
+    m_prevNetBytes = bytes;
+    m_netTimer.start();
     emit statsUpdated(s);
 }
 

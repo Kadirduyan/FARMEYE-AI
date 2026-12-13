@@ -91,7 +91,7 @@ if(FARMEYE_BUILD_UI)
         ${OpenCV_LIBS}
     )
     if(WIN32)
-        target_link_libraries(FarmEyeAI PRIVATE opengl32)
+        target_link_libraries(FarmEyeAI PRIVATE opengl32 iphlpapi)
     endif()
     target_compile_definitions(FarmEyeAI PRIVATE FARMEYE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 

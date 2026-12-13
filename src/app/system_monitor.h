@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 
@@ -9,7 +10,7 @@ struct SystemStats {
     double cpuPercent = 0;
     double ramPercent = 0;
     double gpuPercent = 0;
-    double netMbps = 0;
+    double netMbps = 0; // gelen + giden, ölçülen
 };
 
 class SystemMonitor : public QObject {
@@ -27,6 +28,8 @@ private:
     quint64 m_prevIdle = 0;
     quint64 m_prevTotal = 0;
     bool m_hasPrev = false;
+    quint64 m_prevNetBytes = 0;
+    QElapsedTimer m_netTimer;
 };
 
 } // namespace farmeye

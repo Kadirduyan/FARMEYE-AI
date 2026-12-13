@@ -1,5 +1,4 @@
 #include "alert_list_panel.h"
-#include "sparkline_widget.h"
 
 #include <QAbstractItemView>
 #include <QFrame>
@@ -86,16 +85,6 @@ QWidget *makeAlertCard(const AlertEvent &alert, QWidget *parent, AlertListPanel 
     detailLab->setStyleSheet(QStringLiteral("color:#a8b4c2; font-size:11px;"));
     detailLab->setWordWrap(true);
 
-    auto *spark = new SparklineWidget(card);
-    spark->setColor(QColor(accent));
-    spark->setFixedHeight(24);
-    QVector<double> wave;
-    const int seed = alert.trackId * 17 + static_cast<int>(alert.kind) * 9;
-    for (int i = 0; i < 24; ++i) {
-        wave.push_back(18 + ((seed + i * 13) % 60));
-    }
-    spark->setValues(wave);
-
     auto *play = new QPushButton(QStringLiteral("▶  5s"), card);
     play->setObjectName(QStringLiteral("btnClip"));
     play->setCursor(Qt::PointingHandCursor);
@@ -108,7 +97,7 @@ QWidget *makeAlertCard(const AlertEvent &alert, QWidget *parent, AlertListPanel 
 
     auto *bot = new QHBoxLayout;
     bot->setSpacing(8);
-    bot->addWidget(spark, 1);
+    bot->addStretch();
     bot->addWidget(play);
 
     auto *lay = new QVBoxLayout(card);

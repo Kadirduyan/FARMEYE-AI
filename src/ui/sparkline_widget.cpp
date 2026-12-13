@@ -12,10 +12,6 @@ SparklineWidget::SparklineWidget(QWidget *parent)
     setAttribute(Qt::WA_TransparentForMouseEvents);
     setMinimumSize(56, 22);
     setMaximumHeight(28);
-    // seed mild wave so empty charts look like mockup
-    for (int i = 0; i < m_maxPoints; ++i) {
-        m_values.push_back(35.0 + 25.0 * ((i % 7) / 6.0));
-    }
 }
 
 void SparklineWidget::setColor(const QColor &c)

@@ -1,24 +1,24 @@
 """
-FARMEYE-AI Ekran Görüntüsü & Çoklu Kamera Davranış Analizi Üretici
-==================================================================
-1. Orijinal FARMEYE AI Qt6 masaüstü arayüz ekran görüntülerini (01..05) düzenler.
-2. Eğitilen özel YOLOv8 inek modelini (models/yolov8n_cow.onnx) 4 farklı kamera
-   açısından gerçek fotoğraflar üzerinde çalıştırarak tespit örnekleri
-   görselini (uygulama ekran görüntüsü değildir) (06_barn_4cam_cow_behavior_analysis.png) üretir.
-3. YOLOv8 eğitim metriklerini, doğrulama tahminlerini ve etiket dağılımını
-   (07..10) docs/screenshots/ dizinine kopyalar.
+FARMEYE-AI README görselleri
+============================
+1. Özel inek modelini (models/yolov8n_cow.onnx) dört örnek fotoğrafta çalıştırıp tespit
+   örnekleri görselini (06_...png) üretir. Bu, uygulamanın ekran görüntüsü değildir.
+2. Eğitim grafiklerini (07..10) varsa docs/screenshots/ klasörüne kopyalar.
+
+Uygulama ekran görüntüleri (01..04) programın kendisiyle alınır:
+  FARMEYE_AUTO_SCREENSHOTS=<klasör> ortam değişkeniyle FarmEyeAI çalıştırılır.
 """
 
 from pathlib import Path
+import os
 import shutil
 import cv2
 import numpy as np
 from ultralytics import YOLO
 
-REPO_ROOT = Path("C:/FarmEye/FARMEYE-AI")
-DATA_ROOT = Path("C:/FarmEyeData")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DATA_ROOT = Path(os.environ.get("FARMEYE_DATA_ROOT", "C:/FarmEyeData"))
 SCREENSHOTS_DIR = REPO_ROOT / "docs" / "screenshots"
-ARTIFACT_DIR = Path("C:/Users/kadir/.gemini/antigravity/brain/50453cc7-2598-4a6c-be8c-ff7bb48f5b00")
 
 
 def infer_cow_onnx(model: YOLO, bgr: np.ndarray, conf_thresh=0.25):
@@ -33,7 +33,7 @@ def infer_cow_onnx(model: YOLO, bgr: np.ndarray, conf_thresh=0.25):
 
 
 def build_4cam_behavior_composite(out_path: Path):
-    model = YOLO(str(REPO_ROOT / "models" / "yolov8n_cow.pt"))
+    model = YOLO(str(REPO_ROOT / "models" / "yolov8n_cow.onnx"))
 
     cam_sources = [
         ("PADOK YANDAN", DATA_ROOT / "inekfotograflari" / "yandan" / "22.png", "Ornek fotograf - yandan"),
@@ -105,35 +105,21 @@ def build_4cam_behavior_composite(out_path: Path):
 
 def main():
     SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
-    for old_f in SCREENSHOTS_DIR.glob("*.*"):
-        old_f.unlink()
 
-    pitch_dir = REPO_ROOT / "scripts" / "_pitch_assets"
+    # Eğitim çıktıları (yalnız eğitim bu bilgisayarda yapıldıysa vardır); mevcut görseller silinmez
     runs_dir = REPO_ROOT / "models" / "runs" / "farmeye_cow"
-
     copies = [
-        (pitch_dir / "src_{F6956A28-A480-4708-A2F8-57644626F8C2}.png", SCREENSHOTS_DIR / "01_live_cow_detection_ui.png"),
-        (pitch_dir / "src_{0A7A1138-830F-4C67-B5FC-195919297085}.png", SCREENSHOTS_DIR / "02_persistent_person_id_ui.png"),
-        (pitch_dir / "src_{136BCCAF-6037-4E96-B9CF-5F04B097CA88}.png", SCREENSHOTS_DIR / "03_foreign_animal_alert_ui.png"),
-        (pitch_dir / "src_{48C23251-F414-4513-A864-39DF6352FFB3}.png", SCREENSHOTS_DIR / "04_multi_target_tracking_ui.png"),
-        (pitch_dir / "src_{4B205B31-B4FA-4ACC-91EE-9EDD36E74166}.png", SCREENSHOTS_DIR / "05_control_center_ready_ui.png"),
-        (runs_dir / "val_batch0_pred.jpg", SCREENSHOTS_DIR / "07_yolov8_cow_val_predictions.jpg"),
-        (runs_dir / "results.png", SCREENSHOTS_DIR / "08_yolov8_training_curves.png"),
-        (runs_dir / "confusion_matrix_normalized.png", SCREENSHOTS_DIR / "09_yolov8_confusion_matrix.png"),
-        (runs_dir / "labels.jpg", SCREENSHOTS_DIR / "10_dataset_label_distribution.jpg"),
+        ("val_batch0_pred.jpg", "07_yolov8_cow_val_predictions.jpg"),
+        ("results.png", "08_yolov8_training_curves.png"),
+        ("confusion_matrix_normalized.png", "09_yolov8_confusion_matrix.png"),
+        ("labels.jpg", "10_dataset_label_distribution.jpg"),
     ]
-
     for src, dst in copies:
-        if src.exists():
-            shutil.copy2(src, dst)
-            print(f"[OK] Kopyalandi: {dst.name}")
+        if (runs_dir / src).exists():
+            shutil.copy2(runs_dir / src, SCREENSHOTS_DIR / dst)
+            print(f"[OK] Kopyalandi: {dst}")
 
     build_4cam_behavior_composite(SCREENSHOTS_DIR / "06_barn_4cam_cow_behavior_analysis.png")
-
-    if ARTIFACT_DIR.exists():
-        for f in sorted(SCREENSHOTS_DIR.glob("*.*")):
-            shutil.copy2(f, ARTIFACT_DIR / f"farmeye_{f.name}")
-            print(f"[ARTIFACT] {f.name} -> farmeye_{f.name}")
 
 
 if __name__ == "__main__":

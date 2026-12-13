@@ -70,23 +70,6 @@ void VideoGLWidget::resizeGL(int w, int h)
     }
 }
 
-static void drawMiniSpark(QPainter &p, const QRect &r, const QColor &c, int seed)
-{
-    QPainterPath path;
-    for (int i = 0; i < 16; ++i) {
-        const double t = i / 15.0;
-        const double x = r.left() + t * r.width();
-        const double y = r.bottom() - ((20 + ((seed + i * 11) % 50)) / 70.0) * r.height();
-        if (i == 0) {
-            path.moveTo(x, y);
-        } else {
-            path.lineTo(x, y);
-        }
-    }
-    p.setPen(QPen(c, 1.5));
-    p.drawPath(path);
-}
-
 void VideoGLWidget::paintGL()
 {
     QImage frame;
@@ -154,7 +137,7 @@ void VideoGLWidget::paintGL()
     }
 
     // Glass detail card
-    const QRect card(ox + 18, oy + 18, 280, 168);
+    const QRect card(ox + 18, oy + 18, 240, 114);
     QString durum = QStringLiteral("İNEK");
     QColor accent(61, 214, 140);
     if (focus->named) {
@@ -207,19 +190,6 @@ void VideoGLWidget::paintGL()
     f.setBold(true);
     p.setFont(f);
     p.drawText(QRect(card.left() + 12, card.top() + 88, 200, 16), durum);
-
-    drawMiniSpark(p, QRect(card.left() + 12, card.top() + 108, 110, 22),
-                  focus->named ? QColor(168, 85, 247) : QColor(91, 155, 255), focus->id);
-    drawMiniSpark(p, QRect(card.left() + 130, card.top() + 108, 110, 22),
-                  focus->named ? QColor(196, 140, 255) : QColor(240, 140, 60), focus->id + 3);
-
-    // 5s clip thumb
-    const QRect clip(card.left() + 12, card.bottom() - 34, 70, 24);
-    p.setBrush(QColor(20, 30, 40, 230));
-    p.setPen(QPen(QColor(90, 110, 130), 1));
-    p.drawRoundedRect(clip, 6, 6);
-    p.setPen(QColor(230, 235, 240));
-    p.drawText(clip, Qt::AlignCenter, QStringLiteral("▶ 5s"));
 }
 
 void VideoGLWidget::mousePressEvent(QMouseEvent *event)

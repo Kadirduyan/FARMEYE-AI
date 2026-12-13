@@ -18,7 +18,7 @@
 - **🐄 Özel Eğitilmiş YOLOv8 İnek Modeli (`yolov8n_cow.onnx`):**
   - Arkadan (`72` görüntü), yandan (`71` görüntü) ve önden/ahır içi (`25` görüntü + CBVD-5 video veri seti `3.199` kare etiketi) toplam **168 yüksek çözünürlüklü sahne ve 212 inek örneği** ile ince ayar (fine-tune) yapılmış özel model.
   - Doğrulama setinde **%92.5 Precision (Kesinlik)** ve normalize karmaşıklık matrisinde **%95 Doğru Pozitif (True Positive)** yakalama başarısı (mAP@50: 0.584).
-  - Program genel YOLOv8 modeliyle birlikte çalıştırır. Genel model olarak `yolov8m` → `yolov8s` → `yolov8n` sırasıyla bilgisayarın yeterince hızlı çalıştırabildiği (kare başına ≤ 400 ms) ilk model seçilir: özel model genel modelin kaçırdığı inekleri ekler, insan ve diğer canlılarda genel modelin kararı geçerlidir.
+  - Program genel YOLOv8 modeliyle birlikte çalıştırır. Genel model olarak `yolov8m` → `yolov8s` → `yolov8n` sırasıyla bilgisayarın yeterince hızlı çalıştırabildiği (kare başına ≤ 400 ms) ilk model seçilir. Özel model, genel modelin kaçırdığı inekleri ekler, insan ve diğer canlılarda genel modelin kararı geçerlidir.
 - **📊 Gerçek Zamanlı İnek Davranış Analizi (`BehaviorAnalyzer` & `FarmEyeStore`):**
   - **Yemlik & Suluk ROI Takibi:** İneklerin yemlik ve suluk bölgelerinde geçirdiği günlük sürelerin saniye bazında SQLite (`farmeye.db`) veritabanına kaydedilmesi.
   - **Yatma / Dinlenme Tespiti:** Kutu, aynı ineğin ayaktaki ölçüsüne göre belirgin alçalıp yatıklaşır ve inek 3 saniye hareketsiz kalırsa yatma başlangıç/bitiş olayları (`LieStart`, `LieEnd`) kaydedilir.
@@ -99,49 +99,57 @@ Programın kurallarıyla, COCO val2017'den seçilen 337 etiketli fotoğrafta (87
 
 ```text
 FARMEYE-AI/
-├── CMakeLists.txt                  # C++17 CMake yapılandırması (farmeye_engine & FarmEyeAI)
-├── Dockerfile                      # Multi-stage Debian 13 C++17 / Qt6 / OpenCV / GStreamer imajı
-├── docker-compose.yml              # Headless Engine ve Qt6 UI servis tanımları
+├── CMakeLists.txt                 # CMake yapılandırması
+├── Dockerfile                     # Derleme, test ve çalıştırma imajı
+├── docker-compose.yml             # Konsol ve arayüz servisleri
+├── build_ui.bat                   # Windows: derleme
+├── deploy_and_run.bat             # Windows: DLL'leri kopyala, çalıştır
+├── .github/workflows/ci.yml       # Her yüklemede derleme ve test
 ├── config/
-│   └── cameras.json                # 4 kameralı RTSP / Webcam / MP4 kaynak yapılandırması
+│   └── cameras.json               # 4 kameranın kaynağı ve bölgeleri
 ├── models/
-│   ├── yolov8m.onnx                # Genel model (İnek, İnsan, Başka Canlı): en isabetli
-│   ├── yolov8s.onnx                # Genel model: orta hızlı bilgisayarlar için
-│   ├── yolov8n.onnx                # Genel model: yavaş bilgisayarlar için
-│   └── yolov8n_cow.onnx            # Çiftlik veri setiyle eğitilmiş özel inek ONNX modeli
-├── docs/                           # Motor ve GStreamer anlatımı, geliştirme günlüğü, ekran görüntüleri
-├── build_ui.bat                    # Windows: derleme
-├── deploy_and_run.bat              # Windows: gerekli DLL'leri kopyalama ve çalıştırma
+│   ├── yolov8m.onnx               # Genel model: en isabetli
+│   ├── yolov8s.onnx               # Genel model: orta hızlı PC
+│   ├── yolov8n.onnx               # Genel model: yavaş PC
+│   └── yolov8n_cow.onnx           # Eğitilmiş özel inek modeli
 ├── src/
-│   ├── main.cpp                    # Qt6 masaüstü uygulaması giriş noktası
+│   ├── main.cpp                   # Arayüzün giriş noktası
 │   ├── app/
-│   │   ├── pipeline_controller.*   # Çoklu kamera CaptureWorker & InferenceWorker yönetimi
-│   │   ├── behavior_analyzer.*     # Yemlik/Suluk ROI, yatma ve topallık şüphesi analizi
-│   │   ├── farmeye_store.*         # SQLite inek davranış ve günlük özet veritabanı (farmeye.db)
-│   │   ├── person_identity_store.* # Kalıcı insan ID ve isimlendirme veritabanı (people.db)
-│   │   ├── frame_ring_buffer.*     # Sıfır kopya BGR halka tampon ve 5 sn olay klibi
-│   │   └── system_monitor.*        # Gerçek zamanlı CPU, GPU ve Ağ bant genişliği izleyici
+│   │   ├── pipeline_controller.*  # Kamera ve çıkarım iş parçacıkları
+│   │   ├── behavior_analyzer.*    # Yem, su, yatma, topallık şüphesi
+│   │   ├── farmeye_store.*        # İnek veritabanı (farmeye.db)
+│   │   ├── person_identity_store.* # Kişi veritabanı (people.db)
+│   │   ├── sql_connection.h       # SQLite bağlantı yönetimi
+│   │   ├── frame_ring_buffer.*    # Son kare ve 5 sn klip tamponu
+│   │   ├── system_monitor.*       # CPU, GPU ve ağ kullanımı ölçümü
+│   │   └── farmeye_paths.h        # Veri klasörü yolları
 │   ├── engine/
-│   │   ├── engine_main.cpp         # Konsol tabanlı headless AI motoru (farmeye_engine)
-│   │   ├── GstCameraCapture.*      # GStreamer + OpenCV VideoCapture hibrit yakalama katmanı
-│   │   ├── InferenceEngine.*       # OpenCV DNN YOLOv8 ONNX çıkarım motoru
-│   │   ├── class_policy.*          # İnek / İnsan / Başka Canlı sınıflandırma ve iç içe kutu filtreleme
-│   │   └── preprocess.*            # 640x640 letterbox ve orijinal koordinat geri eşleme
+│   │   ├── engine_main.cpp        # Konsol programı (farmeye_engine)
+│   │   ├── GstCameraCapture.*     # GStreamer / OpenCV görüntü alma
+│   │   ├── InferenceEngine.*      # YOLOv8 ONNX çıkarımı, model seçimi
+│   │   ├── class_policy.*         # İnek / insan / başka canlı ayrımı
+│   │   ├── preprocess.*           # 640x640 letterbox, geri eşleme
+│   │   └── Engine.cmake           # GStreamer bulma ayarları
 │   ├── tracking/
-│   │   └── tracker.*               # IoU tabanlı çoklu nesne takipçisi (MOT)
+│   │   └── tracker.*              # IoU tabanlı çoklu nesne takibi
 │   └── ui/
-│       ├── mainwindow.*            # Ana kontrol merkezi ve kamera/uyarı panelleri
-│       ├── video_gl_widget.*       # OpenGL hızlandırmalı HUD ve takip kutusu çizimi
-│       ├── alert_list_panel.*      # Filtrelenebilir canlı uyarı kartları
-│       ├── camera_grid_panel.*     # 4'lü canlı kamera önizleme ızgarası
-│       └── clip_player_dialog.*    # 5 saniyelik olay tekrar oynatıcı
+│       ├── mainwindow.*           # Ana pencere
+│       ├── video_gl_widget.*      # Canlı görüntü ve takip kutuları
+│       ├── alert_list_panel.*     # Renk kodlu uyarı kartları
+│       ├── camera_grid_panel.*    # 4 kameranın önizlemesi
+│       ├── clip_player_dialog.*   # 5 sn olay klibi oynatıcı
+│       ├── system_status_bar.*    # Üst bar: CPU, GPU, ağ, saat
+│       ├── sparkline_widget.*     # Üst bardaki küçük grafikler
+│       └── theme.qss              # Koyu tema
+├── resources/app.qrc              # Programa gömülen tema
 ├── tests/
-│   └── test_behavior.cpp           # Davranış, veritabanı ve model birleştirme testleri
-└── scripts/
-    ├── auto_label_cows.py          # Fotoğrafları genel modelle otomatik etiketleme
-    ├── prepare_and_train_yolo.py   # Eksik etiket tamamlama, CBVD-5 dönüşümü ve veri seti hazırlama
-    ├── train_cow_model.py          # YOLOv8 özel inek modeli eğitimi ve ONNX dışa aktarımı
-    └── capture_ui_screenshots.py   # Çoklu kamera davranış analizi ve ekran görüntüsü üretici
+│   └── test_behavior.cpp          # Otomatik testler
+├── scripts/
+│   ├── auto_label_cows.py         # Fotoğrafları otomatik etiketleme
+│   ├── prepare_and_train_yolo.py  # Eğitim için veri setini hazırlama
+│   ├── train_cow_model.py         # İnek modelini eğitme, ONNX çıktısı
+│   └── capture_ui_screenshots.py  # README tespit görselini üretme
+└── docs/                          # Anlatımlar ve ekran görüntüleri
 ```
 
 ---

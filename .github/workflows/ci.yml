@@ -1,0 +1,19 @@
+name: Derleme ve testler
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # Dockerfile'ın build aşaması programı derler ve ctest'i çalıştırır
+      - name: Derle ve test et
+        run: docker build --target build --progress=plain .
