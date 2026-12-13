@@ -8,6 +8,7 @@
 #include "tracking/tracker.h"
 
 #include <chrono>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <opencv2/imgcodecs.hpp>
@@ -67,6 +68,15 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    // Genel model verildiyse yanındaki özel inek modeli de kullanılır
+    farmeye::InferenceEngine cowEngine;
+    const std::filesystem::path cowPath =
+        std::filesystem::path(modelPath).parent_path() / "yolov8n_cow.onnx";
+    if (std::filesystem::path(modelPath).filename() != cowPath.filename()
+        && std::filesystem::exists(cowPath)) {
+        cowEngine.loadEngine(cowPath.string());
+    }
+
     farmeye::GstCameraCapture cap;
     if (!cap.open(source)) {
         std::cerr << "Kaynak acilamadi: " << source << "\n";
@@ -111,6 +121,14 @@ int main(int argc, char **argv)
         }
 
         auto classified = farmeye::applyClassPolicy(dets);
+        if (cowEngine.isLoaded()) {
+            std::vector<farmeye::Detection> cowDets;
+            cowEngine.infer(input, cowDets, 0.50f, 0.45f);
+            for (auto &d : cowDets) {
+                farmeye::mapBoxToOriginal(d.x1, d.y1, d.x2, d.y2, meta);
+            }
+            classified = farmeye::mergeCowModel(classified, cowDets);
+        }
         auto tracks = tracker.update(classified);
 
         if (!tracks.empty()) {

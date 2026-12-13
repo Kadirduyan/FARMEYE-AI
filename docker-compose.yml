@@ -10,7 +10,7 @@ services:
       - ./config:/app/config
       - ./models:/app/models
       - ./data:/data
-    command: ["/data/inekvideolar/videolar/1.mp4", "/app/models/yolov8n_cow.onnx"]
+    command: ["/data/inekvideolar/videolar/1.mp4", "/app/models/yolov8n.onnx"]
     restart: unless-stopped
 
   farmeye-ui:
@@ -19,12 +19,14 @@ services:
       dockerfile: Dockerfile
     container_name: farmeye-ai-ui
     environment:
-      - QT_QPA_PLATFORM=offscreen
+      - QT_QPA_PLATFORM=xcb
       - FARMEYE_DATA_ROOT=/data
     volumes:
       - ./config:/app/config
       - ./models:/app/models
       - ./data:/data
-    entrypoint: ["/app/FarmEyeAI"]
+    # OpenGL arayüzü "offscreen" modda açılmaz; sanal ekranda çalıştırılır
+    entrypoint: ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", "/app/FarmEyeAI"]
+    command: []
     profiles:
       - ui

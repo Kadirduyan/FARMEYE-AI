@@ -27,4 +27,10 @@ std::vector<ClassifiedDetection> applyClassPolicy(const std::vector<Detection> &
 // Telefon ekranı / iç içe yüz: küçük insan kutusu büyük insanın içindeyse at.
 std::vector<ClassifiedDetection> suppressNestedHumans(const std::vector<ClassifiedDetection> &dets);
 
+// Genel (COCO) tespitlere özel inek modelinin sonuçlarını ekler.
+// Özel model tek sınıflıdır ve köpeği de "inek" sanabilir; bu yüzden insan/başka canlı
+// kutusuyla çakışırsa genel modelin kararı geçerlidir.
+std::vector<ClassifiedDetection> mergeCowModel(const std::vector<ClassifiedDetection> &general,
+                                               const std::vector<Detection> &cowDets);
+
 } // namespace farmeye

@@ -8,6 +8,7 @@
 
 #include <QImage>
 #include <QObject>
+#include <QRectF>
 #include <QString>
 #include <QThread>
 #include <QTimer>
@@ -17,6 +18,11 @@
 #include <array>
 
 namespace farmeye {
+
+struct CameraRois {
+    QRectF water;
+    QRectF feed;
+};
 
 class CaptureWorker;
 class InferenceWorker;
@@ -61,6 +67,8 @@ public:
     void setCameraUri(int camId, const QString &uri);
     void setActiveCamera(int camId);
     QString currentUri(int camId) const;
+    // Normalize (0-1) suluk/yemlik bölgeleri; boş bölge izlenmez. start() öncesi çağrılır.
+    void setCameraRois(int camId, const QRectF &water, const QRectF &feed);
 
 public slots:
     void start();
@@ -91,6 +99,7 @@ private:
     QString m_modelPath;
     std::array<std::unique_ptr<FrameRingBuffer>, kMaxCameras> m_rings;
     std::array<QString, kMaxCameras> m_uris;
+    std::array<CameraRois, kMaxCameras> m_rois;
 
     std::array<QThread, kMaxCameras> m_captureThreads;
     std::array<CaptureWorker *, kMaxCameras> m_captureWorkers{};

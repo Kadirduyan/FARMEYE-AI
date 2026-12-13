@@ -17,6 +17,7 @@ public:
     void pushBgr(const uint8_t *bgr, int width, int height);
     bool tryLatestBgr(std::vector<uint8_t> &out, int &width, int &height) const;
     bool tryLatestQImage(QImage &out) const;
+    quint64 sequence() const; // her yeni karede artar (donmuş kamerayı ayırt etmek için)
 
     // Alarm klipi için seyrek QImage geçmişi (düşük FPS)
     void pushClipFrame(const QImage &frame);
@@ -36,6 +37,7 @@ private:
     mutable QMutex m_mutex;
     BgrFrame m_latest;
     bool m_hasLatest = false;
+    quint64 m_sequence = 0;
     std::deque<QImage> m_clipFrames;
 };
 

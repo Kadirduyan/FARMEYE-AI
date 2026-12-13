@@ -101,7 +101,7 @@ std::string buildPipeline(const std::string &uri, int maxW, int maxH, int varian
         return buildWebcamPipeline(idx, maxW, maxH, variant);
     }
 
-    const std::string sink = (variant == 0) ? appsinkTail(maxW, maxH) : appsinkTailSimple();
+    std::string sink = (variant == 0) ? appsinkTail(maxW, maxH) : appsinkTailSimple();
 
     if (startsWith(uri, "rtsp://")) {
         if (variant == 0) {
@@ -115,6 +115,9 @@ std::string buildPipeline(const std::string &uri, int maxW, int maxH, int varian
 
     if (looksLikeFile(uri)) {
         const std::string path = normalizeFilePath(uri);
+        // Dosya gerçek hızında oynasın; yoksa davranış süreleri yanlış ölçülür
+        const std::string from = "sync=false";
+        sink.replace(sink.rfind(from), from.size(), "sync=true");
         return "filesrc location=\"" + path + "\" ! decodebin ! " + sink;
     }
 
@@ -278,7 +281,7 @@ bool GstCameraCapture::read(FrameBuffer &out)
         auto *cap = static_cast<cv::VideoCapture *>(m_cvCap);
         cv::Mat frame;
         if (!cap->read(frame) || frame.empty()) {
-            if (m_isFile) {
+            if (m_isFile && m_loop) {
                 cap->set(cv::CAP_PROP_POS_FRAMES, 0);
                 if (!cap->read(frame) || frame.empty()) {
                     return false;
@@ -314,8 +317,18 @@ bool GstCameraCapture::read(FrameBuffer &out)
     }
 
     GstSample *sample =
-        gst_app_sink_try_pull_sample(GST_APP_SINK(m_appsink), 100 * GST_MSECOND);
+        gst_app_sink_try_pull_sample(GST_APP_SINK(m_appsink), (m_isFile ? 1000 : 100) * GST_MSECOND);
     if (!sample) {
+        if (gst_app_sink_is_eos(GST_APP_SINK(m_appsink))) {
+            const bool rewound =
+                m_isFile && m_loop
+                && gst_element_seek_simple(static_cast<GstElement *>(m_pipeline), GST_FORMAT_TIME,
+                                           static_cast<GstSeekFlags>(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT),
+                                           0);
+            if (!rewound) {
+                m_open = false; // yayın bitti/koptu → çağıran yeniden açar
+            }
+        }
         return false;
     }
 

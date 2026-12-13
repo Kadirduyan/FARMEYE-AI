@@ -24,6 +24,13 @@ void FrameRingBuffer::pushBgr(const uint8_t *bgr, int width, int height)
     m_latest.data.resize(n);
     std::memcpy(m_latest.data.data(), bgr, n);
     m_hasLatest = true;
+    ++m_sequence;
+}
+
+quint64 FrameRingBuffer::sequence() const
+{
+    QMutexLocker lock(&m_mutex);
+    return m_sequence;
 }
 
 bool FrameRingBuffer::tryLatestBgr(std::vector<uint8_t> &out, int &width, int &height) const

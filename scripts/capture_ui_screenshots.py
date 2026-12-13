@@ -3,9 +3,8 @@ FARMEYE-AI Ekran Görüntüsü & Çoklu Kamera Davranış Analizi Üretici
 ==================================================================
 1. Orijinal FARMEYE AI Qt6 masaüstü arayüz ekran görüntülerini (01..05) düzenler.
 2. Eğitilen özel YOLOv8 inek modelini (models/yolov8n_cow.onnx) 4 farklı kamera
-   açısından (Padok Yandan, Padok Arkadan, Ahır Yemlik, Ahır Suluk) gerçek
-   fotoğraf/video kareleri üzerinde çalıştırarak 4 kameralı davranış analizi
-   paneli görüntüsü (06_barn_4cam_cow_behavior_analysis.png) üretir.
+   açısından gerçek fotoğraflar üzerinde çalıştırarak tespit örnekleri
+   görselini (uygulama ekran görüntüsü değildir) (06_barn_4cam_cow_behavior_analysis.png) üretir.
 3. YOLOv8 eğitim metriklerini, doğrulama tahminlerini ve etiket dağılımını
    (07..10) docs/screenshots/ dizinine kopyalar.
 """
@@ -37,10 +36,10 @@ def build_4cam_behavior_composite(out_path: Path):
     model = YOLO(str(REPO_ROOT / "models" / "yolov8n_cow.pt"))
 
     cam_sources = [
-        ("CAM 1 - PADOK YANDAN (AKTIF)", DATA_ROOT / "inekfotograflari" / "yandan" / "22.png", "Yuruyus Normal | Hiz CV: 0.21 | Saglik: Iyi"),
-        ("CAM 2 - PADOK ARKADAN (KAYITTA)", DATA_ROOT / "inekfotograflari" / "arkadan" / "12.png", "Durus Normal | Topallik Suphesi: Yok"),
-        ("CAM 3 - AHIR YEMLIK ROI (KAYITTA)", DATA_ROOT / "inekfotograflari" / "onden" / "onden_003.jpg", "Yemlik Bolgesi | Gunluk Yeme Suresi: 14 dk"),
-        ("CAM 4 - COKLU SURU TAKIBI (KAYITTA)", DATA_ROOT / "inekfotograflari" / "yandan" / "17.png", "Coklu Inek Takibi | Suluk ROI Aktif"),
+        ("PADOK YANDAN", DATA_ROOT / "inekfotograflari" / "yandan" / "22.png", "Ornek fotograf - yandan"),
+        ("PADOK ARKADAN", DATA_ROOT / "inekfotograflari" / "arkadan" / "12.png", "Ornek fotograf - arkadan"),
+        ("AHIR YEMLIK", DATA_ROOT / "inekfotograflari" / "onden" / "onden_003.jpg", "Ornek fotograf - ornek yemlik bolgesi cizimi"),
+        ("PADOK YANDAN 2", DATA_ROOT / "inekfotograflari" / "yandan" / "17.png", "Ornek fotograf - yandan"),
     ]
 
     canvas = np.full((960, 1600, 3), (22, 16, 12), dtype=np.uint8)
@@ -50,7 +49,7 @@ def build_4cam_behavior_composite(out_path: Path):
     cv2.putText(canvas, "F", (41, 54), cv2.FONT_HERSHEY_DUPLEX, 1.0, (255, 255, 255), 2, cv2.LINE_AA)
     cv2.putText(
         canvas,
-        "FARMEYE AI  |  4-KAMERA CANLI INEK TESPITI & DAVRANIS ANALIZI (yolov8n_cow.onnx)",
+        "FARMEYE AI  |  OZEL INEK MODELI - FOTOGRAF UZERINDE TESPIT ORNEKLERI",
         (90, 52),
         cv2.FONT_HERSHEY_DUPLEX,
         0.78,

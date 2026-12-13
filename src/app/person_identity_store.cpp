@@ -1,4 +1,5 @@
 #include "person_identity_store.h"
+#include "sql_connection.h"
 #include "farmeye_paths.h"
 
 #include <QDir>
@@ -84,9 +85,8 @@ void PersonIdentityStore::openDb()
         return;
     }
 
-    QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connName);
-    db.setDatabaseName(QString::fromStdString(m_dbPath));
-    if (!db.open()) {
+    QSqlDatabase db = threadDatabase(m_connName, QString::fromStdString(m_dbPath));
+    if (!db.isOpen()) {
         std::cerr << "[PersonIdentity] SQLite açılamadı: " << db.lastError().text().toStdString() << "\n";
         m_sqlOk = false;
         return;
@@ -138,7 +138,7 @@ void PersonIdentityStore::loadAll()
 
     // 2) SQLite — isimli kayıtları JSON üzerine yaz (daha güncel olabilir)
     if (m_sqlOk) {
-        QSqlDatabase db = QSqlDatabase::database(m_connName);
+        QSqlDatabase db = threadDatabase(m_connName, QString::fromStdString(m_dbPath));
         QSqlQuery q(db);
         if (q.exec(QStringLiteral("SELECT id, name, locked, hist_b64 FROM people ORDER BY id"))) {
             while (q.next()) {
@@ -213,7 +213,7 @@ bool PersonIdentityStore::upsertSqlUnlocked(const Entry &e) const
     if (!m_sqlOk) {
         return false;
     }
-    QSqlDatabase db = QSqlDatabase::database(m_connName);
+    QSqlDatabase db = threadDatabase(m_connName, QString::fromStdString(m_dbPath));
     if (!db.isOpen()) {
         return false;
     }
@@ -225,7 +225,7 @@ bool PersonIdentityStore::upsertSqlUnlocked(const Entry &e) const
         "  name=excluded.name, locked=excluded.locked, hist_b64=excluded.hist_b64, "
         "  updated_at=datetime('now')"));
     q.addBindValue(e.id);
-    q.addBindValue(e.name);
+    q.addBindValue(e.name.isEmpty() ? QStringLiteral("") : e.name); // NULL → NOT NULL hatası
     q.addBindValue(e.locked ? 1 : 0);
     q.addBindValue(histToBlob(e.hist));
     if (!q.exec()) {

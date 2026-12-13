@@ -16,13 +16,16 @@
       "id": 2,
       "name": "Kamera 3 - Ahir Yemlik",
       "uri": "C:/FarmEyeData/inekvideolar/videolar/demo_cam3_onden.mp4",
-      "enabled": true
+      "enabled": true,
+      "feedRoi": [0.12, 0.35, 0.76, 0.47]
     },
     {
       "id": 3,
       "name": "Kamera 4 - Ahir Genel",
       "uri": "C:/FarmEyeData/inekvideolar/videolar/1.mp4",
-      "enabled": true
+      "enabled": true,
+      "waterRoi": [0.05, 0.55, 0.30, 0.40],
+      "feedRoi": [0.65, 0.55, 0.30, 0.40]
     }
   ]
 }

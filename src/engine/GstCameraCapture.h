@@ -28,6 +28,7 @@ public:
     bool open(const std::string &uri, int maxW = 640, int maxH = 360);
     bool open(const std::string &uri, int maxW, int maxH, int fps);
     void close();
+    void setLoop(bool loop) { m_loop = loop; } // video dosyası bitince başa sar
     bool isOpen() const { return m_open; }
 
     bool read(FrameBuffer &out);
@@ -39,6 +40,7 @@ private:
     int m_maxH = 360;
     int m_fps = 12;
     bool m_isFile = false;
+    bool m_loop = false;
     void *m_pipeline = nullptr;
     void *m_appsink = nullptr;
     void *m_cvCap = nullptr;

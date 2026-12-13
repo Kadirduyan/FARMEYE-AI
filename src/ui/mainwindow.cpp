@@ -263,6 +263,19 @@ void MainWindow::loadCamerasConfig()
 #endif
     QFile f(path);
     QVector<CameraSlot> camList;
+
+    // "waterRoi"/"feedRoi": [x, y, genişlik, yükseklik], görüntüye oran (0-1); yoksa izlenmez
+    struct RoiEntry {
+        int id;
+        QRectF water;
+        QRectF feed;
+    };
+    QVector<RoiEntry> rois;
+    const auto roiFromJson = [](const QJsonValue &v) {
+        const QJsonArray a = v.toArray();
+        return a.size() == 4 ? QRectF(a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble())
+                             : QRectF();
+    };
     if (f.open(QIODevice::ReadOnly)) {
         const auto doc = QJsonDocument::fromJson(f.readAll());
         const auto arr = doc.object().value(QStringLiteral("cameras")).toArray();
@@ -274,6 +287,8 @@ void MainWindow::loadCamerasConfig()
             s.uri = o.value(QStringLiteral("uri")).toString();
             s.enabled = o.value(QStringLiteral("enabled")).toBool();
             camList.push_back(s);
+            rois.push_back({s.id, roiFromJson(o.value(QStringLiteral("waterRoi"))),
+                            roiFromJson(o.value(QStringLiteral("feedRoi")))});
         }
     }
     if (camList.isEmpty()) {
@@ -285,6 +300,9 @@ void MainWindow::loadCamerasConfig()
         camList.push_back(s);
     }
     m_cameras->setCameras(camList);
+    for (const auto &v : rois) {
+        m_pipeline.setCameraRois(v.id, v.water, v.feed);
+    }
 
     int firstActive = -1;
     for (const auto &s : camList) {

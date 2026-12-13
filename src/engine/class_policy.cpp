@@ -125,4 +125,31 @@ std::vector<ClassifiedDetection> suppressNestedHumans(const std::vector<Classifi
     return out;
 }
 
+std::vector<ClassifiedDetection> mergeCowModel(const std::vector<ClassifiedDetection> &general,
+                                               const std::vector<Detection> &cowDets)
+{
+    std::vector<ClassifiedDetection> out = general;
+    for (const ClassifiedDetection &c : applyClassPolicy(cowDets)) {
+        bool handled = false;
+        for (ClassifiedDetection &g : out) {
+            const float inter = intersectionArea(c, g);
+            const float uni = boxArea(c) + boxArea(g) - inter;
+            const float smaller = (std::min)(boxArea(c), boxArea(g));
+            if (inter <= 0.f || (inter / uni < 0.45f && inter / smaller < 0.80f)) {
+                continue;
+            }
+            // Aynı inek: ilk kutu kalır (kutu boyu kareler arasında zıplamasın), güven yükselir
+            if (g.kind == ObjectKind::Cow) {
+                g.score = (std::max)(g.score, c.score);
+            }
+            handled = true;
+            break;
+        }
+        if (!handled) {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
 } // namespace farmeye

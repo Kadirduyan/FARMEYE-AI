@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(FARMEYE_BUILD_ENGINE "Build farmeye_engine console" ON)
 option(FARMEYE_BUILD_UI "Build Qt FarmEyeAI UI" ON)
+option(FARMEYE_BUILD_TESTS "Build behavior tests" OFF)
 
 find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs highgui dnn videoio)
 include(${CMAKE_CURRENT_SOURCE_DIR}/src/engine/Engine.cmake)
@@ -99,6 +100,23 @@ if(FARMEYE_BUILD_UI)
         target_link_directories(FarmEyeAI PRIVATE ${GST_LIBRARY_DIRS})
         target_link_libraries(FarmEyeAI PRIVATE ${GST_LIBRARIES})
         target_compile_definitions(FarmEyeAI PRIVATE HAVE_GSTREAMER=1)
+    endif()
+
+    if(FARMEYE_BUILD_TESTS)
+        enable_testing()
+        add_executable(test_behavior
+            tests/test_behavior.cpp
+            src/app/behavior_analyzer.cpp
+            src/app/farmeye_store.cpp
+            src/engine/class_policy.cpp
+            src/tracking/tracker.cpp
+        )
+        target_include_directories(test_behavior PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+            ${OpenCV_INCLUDE_DIRS}
+        )
+        target_link_libraries(test_behavior PRIVATE Qt6::Core Qt6::Sql ${OpenCV_LIBS})
+        add_test(NAME behavior COMMAND test_behavior)
     endif()
 
     # theme.qss as resource

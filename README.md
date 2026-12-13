@@ -17,11 +17,13 @@
 
 - **🐄 Özel Eğitilmiş YOLOv8 İnek Modeli (`yolov8n_cow.onnx`):**
   - Arkadan (`72` görüntü), yandan (`71` görüntü) ve önden/ahır içi (`25` görüntü + CBVD-5 video veri seti `3.199` kare etiketi) toplam **168 yüksek çözünürlüklü sahne ve 212 inek örneği** ile ince ayar (fine-tune) yapılmış özel model.
-  - Doğrulama setinde **%92.5 Precision (Kesinlik)** ve normalize karmaşıklık matrisinde **%95 Doğru Pozitif (True Positive)** yakalama başarısı.
+  - Doğrulama setinde **%92.5 Precision (Kesinlik)** ve normalize karmaşıklık matrisinde **%95 Doğru Pozitif (True Positive)** yakalama başarısı (mAP@50: 0.584).
+  - Program genel `yolov8n.onnx` ile birlikte çalıştırır: özel model genel modelin kaçırdığı inekleri ekler, insan ve diğer canlılarda genel modelin kararı geçerlidir.
 - **📊 Gerçek Zamanlı İnek Davranış Analizi (`BehaviorAnalyzer` & `FarmEyeStore`):**
   - **Yemlik & Suluk ROI Takibi:** İneklerin yemlik ve suluk bölgelerinde geçirdiği günlük sürelerin saniye bazında SQLite (`farmeye.db`) veritabanına kaydedilmesi.
-  - **Yatma / Dinlenme Tespiti:** Kutu en-boy oranı (`w/h >= 1.55`) analizi ile yatma başlangıç/bitiş olaylarının (`LieStart`, `LieEnd`) izlenmesi.
-  - **Erken Topallık Şüphesi (Lameness PoC):** Hareket hızı varyasyon katsayısı (`CV > 0.85`) üzerinden düzensiz yürüyüş ve topallık tespiti (`LimpStart`).
+  - **Yatma / Dinlenme Tespiti:** Kutu, aynı ineğin ayaktaki ölçüsüne göre belirgin alçalıp yatıklaşır ve inek 3 saniye hareketsiz kalırsa yatma başlangıç/bitiş olayları (`LieStart`, `LieEnd`) kaydedilir.
+  - **Topallık Şüphesi (prototip):** Kesintisiz yürüyüşte hız varyasyon katsayısı (`CV > 0.35`) yüksek kalırsa uyarı üretilir. Teşhis değildir; dur-kalk yürüyüş sayılmaz.
+  - **4 kamera birden:** Seçili olmayan kameralar da analiz edilir, olaylar uyarı akışında kamera numarasıyla görünür.
 - **👤 Kalıcı İnsan Kimliklendirme (`PersonIdentityStore`):**
   - Çiftlik personeli veya yabancı kişileri renk histogramı + uzamsal izleme (Ghost IoU) ile tekil kalıcı ID (`ID 005`, `ID 014`) altında takip etme ve arayüzden kişi isimlendirme (`people.db`).
 - **🚨 Gelişmiş Uyarı Akışı & 5 Saniyelik Olay Klip Kaydı (`FrameRingBuffer`):**
@@ -39,8 +41,10 @@
 ### 1. Canlı İnek Tespiti ve Çoklu Uyarı Akışı (Qt6 OpenGL Arayüzü)
 ![Canlı İnek Tespiti](docs/screenshots/01_live_cow_detection_ui.png)
 
-### 2. 4 Kameralı Ahır & Padok Canlı Davranış Analizi (`yolov8n_cow.onnx`)
-![4 Kameralı Davranış Analizi](docs/screenshots/06_barn_4cam_cow_behavior_analysis.png)
+### 2. Özel İnek Modelinin Fotoğraflar Üzerindeki Tespitleri (`yolov8n_cow`)
+> Bu görsel uygulamanın ekran görüntüsü değildir; [`capture_ui_screenshots.py`](scripts/capture_ui_screenshots.py) ile dört fotoğraftan oluşturulmuştur. Yemlik bölgesi örnek olarak çizilmiştir.
+
+![Özel inek modeli tespit örnekleri](docs/screenshots/06_barn_4cam_cow_behavior_analysis.png)
 
 ### 3. Kalıcı Kişi Kimliklendirme ve İsimlendirme Akışı (`PersonIdentityStore`)
 ![Kalıcı Kişi Kimliklendirme](docs/screenshots/02_persistent_person_id_ui.png)
@@ -87,7 +91,7 @@
 ```text
 FARMEYE-AI/
 ├── CMakeLists.txt                  # C++17 CMake yapılandırması (farmeye_engine & FarmEyeAI)
-├── Dockerfile                      # Multi-stage Ubuntu 24.04 C++17 / Qt6 / OpenCV / GStreamer imajı
+├── Dockerfile                      # Multi-stage Debian 13 C++17 / Qt6 / OpenCV / GStreamer imajı
 ├── docker-compose.yml              # Headless Engine ve Qt6 UI servis tanımları
 ├── config/
 │   └── cameras.json                # 4 kameralı RTSP / Webcam / MP4 kaynak yapılandırması
@@ -98,7 +102,7 @@ FARMEYE-AI/
 │   ├── main.cpp                    # Qt6 masaüstü uygulaması giriş noktası
 │   ├── app/
 │   │   ├── pipeline_controller.*   # Çoklu kamera CaptureWorker & InferenceWorker yönetimi
-│   │   ├── behavior_analyzer.*     # Yemlik/Suluk ROI, yatma ve topallık analizi
+│   │   ├── behavior_analyzer.*     # Yemlik/Suluk ROI, yatma ve topallık şüphesi analizi
 │   │   ├── farmeye_store.*         # SQLite inek davranış ve günlük özet veritabanı (farmeye.db)
 │   │   ├── person_identity_store.* # Kalıcı insan ID ve isimlendirme veritabanı (people.db)
 │   │   ├── frame_ring_buffer.*     # Sıfır kopya BGR halka tampon ve 5 sn olay klibi
@@ -110,13 +114,15 @@ FARMEYE-AI/
 │   │   ├── class_policy.*          # İnek / İnsan / Başka Canlı sınıflandırma ve iç içe kutu filtreleme
 │   │   └── preprocess.*            # 640x640 letterbox ve orijinal koordinat geri eşleme
 │   ├── tracking/
-│   │   └── tracker.*               # IoU + merkez mesafesi tabanlı çoklu nesne takipçisi (MOT)
+│   │   └── tracker.*               # IoU tabanlı çoklu nesne takipçisi (MOT)
 │   └── ui/
 │       ├── mainwindow.*            # Ana kontrol merkezi ve kamera/uyarı panelleri
 │       ├── video_gl_widget.*       # OpenGL hızlandırmalı HUD ve takip kutusu çizimi
 │       ├── alert_list_panel.*      # Filtrelenebilir canlı uyarı kartları
 │       ├── camera_grid_panel.*     # 4'lü canlı kamera önizleme ızgarası
 │       └── clip_player_dialog.*    # 5 saniyelik olay tekrar oynatıcı
+├── tests/
+│   └── test_behavior.cpp           # Davranış, veritabanı ve model birleştirme testleri
 └── scripts/
     ├── prepare_and_train_yolo.py   # Eksik etiket tamamlama, CBVD-5 dönüşümü ve veri seti hazırlama
     ├── train_cow_model.py          # YOLOv8 özel inek modeli eğitimi ve ONNX dışa aktarımı
@@ -134,8 +140,8 @@ Proje, tüm C++17 bağımlılıklarını (`Qt6`, `OpenCV DNN`, `GStreamer 1.0`, 
 docker compose up --build
 
 # 2. Tekil video veya RTSP akışı üzerinde konsol motorunu çalıştırın
-docker run --rm -v $(pwd)/models:/app/models farmeeye-ai \
-  /data/inekvideolar/videolar/1.mp4 /app/models/yolov8n_cow.onnx
+docker compose run --rm farmeye-engine \
+  /data/inekvideolar/videolar/1.mp4 /app/models/yolov8n.onnx
 ```
 
 ---
@@ -145,7 +151,7 @@ docker run --rm -v $(pwd)/models:/app/models farmeeye-ai \
 ### Gereksinimler
 - **CMake** `>= 3.16` & **C++17** uyumlu derleyici (MSVC 2022 veya GCC 11+)
 - **Qt 6** (`Widgets`, `OpenGL`, `OpenGLWidgets`, `Gui`, `Sql`)
-- **OpenCV 4.x** (`core`, `imgproc`, `imgcodecs`, `highgui`, `dnn`, `videoio`)
+- **OpenCV 4.8+** (`core`, `imgproc`, `imgcodecs`, `highgui`, `dnn`, `videoio`)
 - **GStreamer 1.0** *(Opsiyonel — bulunmadığında otomatik olarak OpenCV `VideoCapture` devreye girer)*
 
 ### Derleme Adımları
@@ -160,8 +166,32 @@ cmake --build build --config Release
 deploy_and_run.bat
 
 # Konsol Motoru (Headless)
-./build/farmeye_engine webcam:0 models/yolov8n_cow.onnx
+./build/farmeye_engine webcam:0 models/yolov8n.onnx
 ```
+
+### Yemlik ve suluk bölgeleri
+`config/cameras.json` içinde her kameraya görüntüye oranla (0-1) `[x, y, genişlik, yükseklik]` verilir. Bölge yazılmazsa o kamerada süre ölçülmez. Depodaki değerler örnektir, kamera açısına göre ayarlanmalıdır.
+```json
+"feedRoi": [0.12, 0.35, 0.76, 0.47],
+"waterRoi": [0.05, 0.55, 0.30, 0.40]
+```
+
+### Testler
+```bash
+cmake -B build -G Ninja -DFARMEYE_BUILD_TESTS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+---
+
+## ⚠️ Bilinen Sınırlamalar
+- Davranış kuralları yapay hareketlerle test edildi; gerçek çiftlikte doğruluğu **henüz ölçülmedi**.
+- Yatma, inek önce ayakta görülürse algılanır. Başka bir ineğin arkasında kalan kutu yanıltabilir.
+- İnek numaraları oturuma özeldir; kadrajdan uzun süre çıkan inek yeni numara alır.
+- Kalıcı kişi kimliği yüz tanıma değildir, üst gövdenin renk dağılımına dayanır; kıyafet değişirse karışabilir.
+- Arkadan görünen inek genel modelce "başka canlı" sayılabilir; kalabalık ahır görüntüsünde ineklerin bir kısmı kaçırılır.
+- Çıkarım CPU üzerinde, kamera başına yaklaşık 2 FPS çalışır.
 
 ---
 

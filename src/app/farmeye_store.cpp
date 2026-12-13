@@ -1,5 +1,6 @@
 #include "farmeye_store.h"
 #include "farmeye_paths.h"
+#include "sql_connection.h"
 
 #include <QDir>
 #include <QFile>
@@ -59,9 +60,8 @@ QString FarmEyeStore::storageHint() const
 void FarmEyeStore::openDb()
 {
     m_connName = QStringLiteral("farmeye_store_%1").arg(QUuid::createUuid().toString(QUuid::Id128));
-    auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connName);
-    db.setDatabaseName(m_dbPath);
-    if (!db.open()) {
+    auto db = threadDatabase(m_connName, m_dbPath);
+    if (!db.isOpen()) {
         std::cerr << "[FarmEyeStore] SQLite open failed: "
                   << db.lastError().text().toStdString() << "\n";
         m_sqlOk = false;
@@ -73,7 +73,7 @@ void FarmEyeStore::openDb()
 
 bool FarmEyeStore::exec(const QString &sql) const
 {
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     if (!q.exec(sql)) {
         std::cerr << "[FarmEyeStore] SQL error: " << q.lastError().text().toStdString()
                   << " | " << sql.toStdString() << "\n";
@@ -146,7 +146,7 @@ void FarmEyeStore::ensureSchema()
     exec(QStringLiteral(
         "CREATE INDEX IF NOT EXISTS idx_bd_day ON behavior_daily(day)"));
 
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral("INSERT OR REPLACE INTO schema_meta(key, value) VALUES('version', '1')"));
     q.exec();
 }
@@ -164,7 +164,7 @@ void FarmEyeStore::purgeExpired()
 
     // 1) Eski video klasörleri + satırlar (günlük)
     {
-        QSqlQuery q(QSqlDatabase::database(m_connName));
+        QSqlQuery q(threadDatabase(m_connName, m_dbPath));
         q.prepare(QStringLiteral("SELECT id, file_path, day FROM video_recordings WHERE day < ?"));
         q.addBindValue(todayStr);
         if (q.exec()) {
@@ -175,7 +175,7 @@ void FarmEyeStore::purgeExpired()
                 }
             }
         }
-        QSqlQuery del(QSqlDatabase::database(m_connName));
+        QSqlQuery del(threadDatabase(m_connName, m_dbPath));
         del.prepare(QStringLiteral("DELETE FROM video_recordings WHERE day < ?"));
         del.addBindValue(todayStr);
         del.exec();
@@ -193,7 +193,7 @@ void FarmEyeStore::purgeExpired()
 
     // 2) Davranış 30 gün
     {
-        QSqlQuery q(QSqlDatabase::database(m_connName));
+        QSqlQuery q(threadDatabase(m_connName, m_dbPath));
         q.prepare(QStringLiteral("DELETE FROM behavior_events WHERE day < ?"));
         q.addBindValue(cutoff);
         q.exec();
@@ -210,7 +210,7 @@ int FarmEyeStore::ensureAnimal(const QString &tag, const QString &name)
         return 0;
     }
 
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral("SELECT id FROM animals WHERE tag = ?"));
     q.addBindValue(tag.trimmed());
     if (q.exec() && q.next()) {
@@ -220,9 +220,11 @@ int FarmEyeStore::ensureAnimal(const QString &tag, const QString &name)
     q.prepare(QStringLiteral(
         "INSERT INTO animals(tag, name, active, created_at) VALUES(?,?,1,?)"));
     q.addBindValue(tag.trimmed());
-    q.addBindValue(name.trimmed());
+    // Null QString SQLite'a NULL gider ve NOT NULL kısıtına takılır → boş metin bağla
+    q.addBindValue(name.isEmpty() ? QStringLiteral("") : name.trimmed());
     q.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
     if (!q.exec()) {
+        std::cerr << "[FarmEyeStore] hayvan kaydi eklenemedi: " << q.lastError().text().toStdString() << "\n";
         return 0;
     }
     return q.lastInsertId().toInt();
@@ -234,7 +236,7 @@ bool FarmEyeStore::setAnimalName(int animalId, const QString &name)
     if (!m_sqlOk || animalId <= 0) {
         return false;
     }
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral("UPDATE animals SET name = ? WHERE id = ?"));
     q.addBindValue(name.trimmed());
     q.addBindValue(animalId);
@@ -248,7 +250,7 @@ QVector<AnimalRow> FarmEyeStore::listAnimals(bool onlyActive) const
     if (!m_sqlOk) {
         return out;
     }
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     if (onlyActive) {
         q.exec(QStringLiteral("SELECT id, tag, name, active FROM animals WHERE active = 1 ORDER BY id"));
     } else {
@@ -271,7 +273,7 @@ std::optional<AnimalRow> FarmEyeStore::animalById(int animalId) const
     if (!m_sqlOk) {
         return std::nullopt;
     }
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral("SELECT id, tag, name, active FROM animals WHERE id = ?"));
     q.addBindValue(animalId);
     if (!q.exec() || !q.next()) {
@@ -323,7 +325,7 @@ BehaviorEventType FarmEyeStore::eventTypeFromString(const QString &s)
 
 void FarmEyeStore::upsertDailyTouch(int animalId, const QDate &day) const
 {
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral(
         "INSERT INTO behavior_daily(animal_id, day, updated_at) VALUES(?,?,?) "
         "ON CONFLICT(animal_id, day) DO UPDATE SET updated_at = excluded.updated_at"));
@@ -336,7 +338,7 @@ void FarmEyeStore::upsertDailyTouch(int animalId, const QDate &day) const
 void FarmEyeStore::bumpDailyCounters(int animalId, const QDate &day, BehaviorEventType type, double confidence)
 {
     upsertDailyTouch(animalId, day);
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     if (type == BehaviorEventType::Fall) {
         q.prepare(QStringLiteral(
             "UPDATE behavior_daily SET fall_count = fall_count + 1, updated_at = ? "
@@ -373,7 +375,7 @@ void FarmEyeStore::applyDurationToDaily(int animalId, BehaviorEventType endType,
     case BehaviorEventType::LieEnd: col = QStringLiteral("sleep_sec"); break;
     default: return;
     }
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral("UPDATE behavior_daily SET %1 = %1 + ?, updated_at = ? "
                              "WHERE animal_id = ? AND day = ?").arg(col));
     q.addBindValue(durationSec);
@@ -398,7 +400,7 @@ qint64 FarmEyeStore::recordEvent(int animalId,
     const QDateTime ts = tsIn.isValid() ? tsIn : QDateTime::currentDateTime();
     const QDate day = ts.date();
 
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral(
         "INSERT INTO behavior_events(animal_id, day, ts, event_type, confidence, camera_id, recording_id, note) "
         "VALUES(?,?,?,?,?,?,?,?)"));
@@ -413,8 +415,9 @@ qint64 FarmEyeStore::recordEvent(int animalId,
     } else {
         q.addBindValue(QVariant());
     }
-    q.addBindValue(note);
+    q.addBindValue(note.isEmpty() ? QStringLiteral("") : note);
     if (!q.exec()) {
+        std::cerr << "[FarmEyeStore] olay eklenemedi: " << q.lastError().text().toStdString() << "\n";
         return 0;
     }
     const qint64 id = q.lastInsertId().toLongLong();
@@ -429,7 +432,7 @@ QVector<BehaviorEventRow> FarmEyeStore::eventsForAnimal(int animalId, const QDat
     if (!m_sqlOk) {
         return out;
     }
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral(
         "SELECT id, animal_id, day, ts, event_type, confidence, camera_id, recording_id, note "
         "FROM behavior_events WHERE animal_id = ? AND day >= ? AND day <= ? ORDER BY ts"));
@@ -463,7 +466,7 @@ std::optional<BehaviorDailyRow> FarmEyeStore::dailyFor(int animalId, const QDate
     if (!m_sqlOk) {
         return std::nullopt;
     }
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral(
         "SELECT id, animal_id, day, water_sec, eat_sec, sleep_sec, stand_sec, walk_sec, "
         "fall_count, limp_score_max, updated_at FROM behavior_daily "
@@ -495,7 +498,7 @@ QVector<BehaviorDailyRow> FarmEyeStore::dailyRange(int animalId, const QDate &fr
     if (!m_sqlOk) {
         return out;
     }
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral(
         "SELECT id, animal_id, day, water_sec, eat_sec, sleep_sec, stand_sec, walk_sec, "
         "fall_count, limp_score_max, updated_at FROM behavior_daily "
@@ -538,7 +541,7 @@ qint64 FarmEyeStore::beginVideoRecording(int cameraId, const QString &filePath, 
         return 0;
     }
     const QDateTime startedAt = startedAtIn.isValid() ? startedAtIn : QDateTime::currentDateTime();
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral(
         "INSERT INTO video_recordings(camera_id, day, started_at, file_path, status) "
         "VALUES(?,?,?,?, 'recording')"));
@@ -560,7 +563,7 @@ bool FarmEyeStore::endVideoRecording(qint64 recordingId, const QDateTime &endedA
     }
     const QDateTime endedAt = endedAtIn.isValid() ? endedAtIn : QDateTime::currentDateTime();
 
-    QSqlQuery sel(QSqlDatabase::database(m_connName));
+    QSqlQuery sel(threadDatabase(m_connName, m_dbPath));
     sel.prepare(QStringLiteral("SELECT started_at FROM video_recordings WHERE id = ?"));
     sel.addBindValue(recordingId);
     if (!sel.exec() || !sel.next()) {
@@ -569,7 +572,7 @@ bool FarmEyeStore::endVideoRecording(qint64 recordingId, const QDateTime &endedA
     const QDateTime started = QDateTime::fromString(sel.value(0).toString(), Qt::ISODate);
     const qint64 dur = started.secsTo(endedAt);
 
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral(
         "UPDATE video_recordings SET ended_at = ?, duration_sec = ?, status = 'closed' WHERE id = ?"));
     q.addBindValue(endedAt.toString(Qt::ISODate));
@@ -585,7 +588,7 @@ QVector<VideoRecordingRow> FarmEyeStore::videosForDay(const QDate &day) const
     if (!m_sqlOk) {
         return out;
     }
-    QSqlQuery q(QSqlDatabase::database(m_connName));
+    QSqlQuery q(threadDatabase(m_connName, m_dbPath));
     q.prepare(QStringLiteral(
         "SELECT id, camera_id, day, started_at, ended_at, file_path, duration_sec, status "
         "FROM video_recordings WHERE day = ? ORDER BY started_at"));

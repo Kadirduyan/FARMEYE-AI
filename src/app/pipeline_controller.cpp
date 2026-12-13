@@ -11,6 +11,7 @@
 #include <QMetaType>
 #include <QThread>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QTimer>
 #include <algorithm>
 #include <array>
@@ -92,6 +93,7 @@ private:
     void run()
     {
         GstCameraCapture cap;
+        cap.setLoop(true);
         QElapsedTimer clipTimer;
         clipTimer.start();
 
@@ -162,20 +164,22 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// Inference: sadece aktif kamera, BGR ring'den, düşük FPS
+// Inference: görüntü gelen TÜM kameralar sırayla, BGR ring'den, kamera başına ~2 FPS
+// (arayüze yalnızca seçili kameranın kutuları gider)
 // ---------------------------------------------------------------------------
 class InferenceWorker : public QObject {
     Q_OBJECT
 public:
     explicit InferenceWorker(const std::array<FrameRingBuffer *, PipelineController::kMaxCameras> &rings,
                              std::atomic<int> *activeId, PersonIdentityStore *people,
-                             std::atomic<int> *bindNameId, FarmEyeStore *farm)
+                             std::atomic<int> *bindNameId, FarmEyeStore *farm,
+                             const std::array<CameraRois, PipelineController::kMaxCameras> &rois)
         : m_rings(rings)
         , m_activeId(activeId)
         , m_people(people)
         , m_bindNameId(bindNameId)
         , m_farm(farm)
-        , m_behavior(farm)
+        , m_rois(rois)
     {
     }
 
@@ -225,33 +229,109 @@ private:
         return model;
     }
 
+    struct GhostSlot {
+        int pid = 0;
+        float x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+        int ttl = 0;
+    };
+
+    // Her kameranın takip ve davranış durumu ayrıdır; kamera değiştirince sıfırlanmaz.
+    struct CameraState {
+        explicit CameraState(FarmEyeStore *farm)
+            : behavior(farm)
+        {
+        }
+        Tracker tracker{0.25f, 60}; // daha uzun takip — flicker'da yeni ID açmasın
+        std::map<int, int> sessionToPersistent;
+        std::map<int, std::array<float, 4>> sessionBoxes; // trackId → box
+        std::vector<GhostSlot> ghosts;
+        std::set<int> alertedKeys;
+        std::map<int, int> framesSeen;
+        BehaviorAnalyzer behavior;
+        QElapsedTimer tick;
+        quint64 lastSequence = 0;
+    };
+
+    // Özel inek modeli genel modelin yanındadır; yoksa yalnız genel modelle devam edilir.
+    bool loadModels(InferenceEngine &general, InferenceEngine &cow)
+    {
+        const QString model = resolveModelPath();
+        if (!general.loadEngine(model.toStdString())) {
+            return false;
+        }
+        cow.unload();
+        const QFileInfo info(model);
+        const QString cowPath = info.absolutePath() + QStringLiteral("/yolov8n_cow.onnx");
+        if (info.fileName() != QStringLiteral("yolov8n_cow.onnx") && QFileInfo::exists(cowPath)
+            && cow.loadEngine(cowPath.toStdString())) {
+            emit statusMessage(QStringLiteral("Modeller hazır: genel + özel inek"));
+        } else {
+            emit statusMessage(QStringLiteral("Model hazır"));
+        }
+        return true;
+    }
+
+    void raiseBehaviorAlert(int camId, int trackId, BehaviorEventType type, const QString &detail)
+    {
+        AlertEvent a;
+        a.cameraId = camId;
+        a.trackId = trackId;
+        a.kind = ObjectKind::Cow;
+        a.level = AlertLevel::Normal;
+        switch (type) {
+        case BehaviorEventType::LimpStart:
+            a.level = AlertLevel::Suspicious;
+            a.title = QStringLiteral("TOPALLIK ŞÜPHESİ");
+            break;
+        case BehaviorEventType::LieStart:
+        case BehaviorEventType::LieEnd:
+            a.title = QStringLiteral("İNEK YATMA");
+            break;
+        case BehaviorEventType::EatStart:
+        case BehaviorEventType::EatEnd:
+            a.title = QStringLiteral("İNEK YEMLİKTE");
+            break;
+        case BehaviorEventType::DrinkStart:
+        case BehaviorEventType::DrinkEnd:
+            a.title = QStringLiteral("İNEK SULUKTA");
+            break;
+        default:
+            return;
+        }
+        a.detail = QStringLiteral("Kamera %1 · ").arg(camId + 1) + detail;
+        a.timeText = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
+        if (m_rings[camId]) {
+            a.clip = m_rings[camId]->lastSeconds(5, 2);
+        }
+        emit alertRaised(a);
+    }
+
     void run()
     {
         InferenceEngine engine;
-        QString model = resolveModelPath();
-        if (!engine.loadEngine(model.toStdString())) {
+        InferenceEngine cowEngine;
+        if (!loadModels(engine, cowEngine)) {
             emit statusMessage(QStringLiteral("Model yüklenemedi"));
             emit failed(QStringLiteral("Model yüklenemedi"));
             return;
         }
 
-        Tracker tracker(0.25f, 60); // daha uzun takip — flicker'da yeni ID açmasın
-        std::map<int, int> sessionToPersistent;
-        std::map<int, std::array<float, 4>> sessionBoxes; // trackId → box
-        struct GhostSlot {
-            int pid = 0;
-            float x1 = 0, y1 = 0, x2 = 0, y2 = 0;
-            int ttl = 0;
-        };
-        std::vector<GhostSlot> ghosts;
-        std::set<int> alertedKeys;
-        std::map<int, int> framesSeen;
-        int lastCam = -1;
+        std::array<std::unique_ptr<CameraState>, PipelineController::kMaxCameras> states;
+        for (int i = 0; i < PipelineController::kMaxCameras; ++i) {
+            states[i] = std::make_unique<CameraState>(m_farm);
+            states[i]->behavior.setWaterRoi(m_rois[i].water);
+            states[i]->behavior.setFeedRoi(m_rois[i].feed);
+            states[i]->behavior.setEventCallback(
+                [this, i](int trackId, BehaviorEventType type, const QString &detail) {
+                    raiseBehaviorAlert(i, trackId, type, detail);
+                });
+        }
+        int nextCam = 0;
+        int shownCam = -1;
 
         constexpr int kInferFps = 2; // 640 YOLO pahalı — 2 fps takip için yeterli
         constexpr int kInput = 640; // model sabit 640
         const qint64 intervalMs = 1000 / kInferFps;
-        QElapsedTimer throttle;
 
         auto boxIou = [](float ax1, float ay1, float ax2, float ay2, float bx1, float by1, float bx2,
                          float by2) {
@@ -268,48 +348,57 @@ private:
             return uni > 0.f ? inter / uni : 0.f;
         };
 
+        m_restartModel = false;
         while (!m_stop) {
-            const int camId = m_activeId->load();
-            if (camId < 0 || camId >= PipelineController::kMaxCameras) {
-                QThread::msleep(20);
+            if (m_restartModel.exchange(false) && !loadModels(engine, cowEngine)) {
+                emit statusMessage(QStringLiteral("Model yüklenemedi"));
+                QThread::msleep(500);
                 continue;
             }
 
-            FrameRingBuffer *ring = m_rings[camId];
-            if (!ring) {
-                QThread::msleep(20);
-                continue;
+            const int activeCam = m_activeId->load();
+            if (activeCam != shownCam) {
+                shownCam = activeCam;
+                emit frameReady(QImage(), {}); // önceki kameranın kutuları ekranda kalmasın
             }
 
-            if (m_restartModel) {
-                m_restartModel = false;
-                model = resolveModelPath();
-                if (!engine.loadEngine(model.toStdString())) {
-                    emit statusMessage(QStringLiteral("Model yüklenemedi"));
-                    continue;
+            // Zamanı gelmiş ve yeni karesi olan sıradaki kamera
+            int camId = -1;
+            for (int k = 0; k < PipelineController::kMaxCameras; ++k) {
+                const int i = (nextCam + k) % PipelineController::kMaxCameras;
+                const CameraState &s = *states[i];
+                if (m_rings[i] && m_rings[i]->sequence() != s.lastSequence
+                    && (!s.tick.isValid() || s.tick.elapsed() >= intervalMs)) {
+                    camId = i;
+                    break;
                 }
             }
-
-            if (camId != lastCam) {
-                lastCam = camId;
-                tracker = Tracker(0.25f, 60);
-                sessionToPersistent.clear();
-                sessionBoxes.clear();
-                ghosts.clear();
-                alertedKeys.clear();
-                framesSeen.clear();
-                m_behavior.reset();
+            if (camId < 0) {
+                QThread::msleep(10);
+                continue;
             }
+            nextCam = (camId + 1) % PipelineController::kMaxCameras;
 
+            FrameRingBuffer *ring = m_rings[camId];
+            CameraState &state = *states[camId];
+            Tracker &tracker = state.tracker;
+            auto &sessionToPersistent = state.sessionToPersistent;
+            auto &sessionBoxes = state.sessionBoxes;
+            auto &ghosts = state.ghosts;
+            auto &alertedKeys = state.alertedKeys;
+            auto &framesSeen = state.framesSeen;
+
+            state.lastSequence = ring->sequence();
             std::vector<uint8_t> bgrData;
             int w = 0;
             int h = 0;
             if (!ring->tryLatestBgr(bgrData, w, h)) {
-                QThread::msleep(20);
                 continue;
             }
 
-            throttle.restart();
+            // Davranış süreleri gerçek zamana göre (inference yavaşlasa da doğru kalır)
+            const double dtSec = state.tick.isValid() ? state.tick.elapsed() / 1000.0 : intervalMs / 1000.0;
+            state.tick.restart();
 
             cv::Mat bgr(h, w, CV_8UC3, bgrData.data());
             LetterboxMeta meta;
@@ -322,16 +411,24 @@ private:
                 mapBoxToOriginal(d.x1, d.y1, d.x2, d.y2, meta);
             }
             auto classified = suppressNestedHumans(applyClassPolicy(dets));
+            if (cowEngine.isLoaded()) {
+                std::vector<Detection> cowDets;
+                cowEngine.infer(input, cowDets, 0.50f, 0.45f);
+                for (auto &d : cowDets) {
+                    mapBoxToOriginal(d.x1, d.y1, d.x2, d.y2, meta);
+                }
+                classified = mergeCowModel(classified, cowDets);
+            }
             auto tracks = tracker.update(classified);
 
             // İnek davranış: su/yem ROI, yatma, topallık şüphesi → FarmEyeStore
-            const double dtSec = intervalMs / 1000.0;
-            m_behavior.update(camId, w, h, tracks, dtSec);
+            state.behavior.update(camId, w, h, tracks, dtSec);
 
             QVector<TrackOverlay> overlays;
 
             // İsim verildi: ekrandaki insan(lar)ı bu kalıcı ID'ye bağla
-            const int bindPid = (m_bindNameId ? m_bindNameId->exchange(0) : 0);
+            const int bindPid =
+                (m_bindNameId && camId == m_activeId->load()) ? m_bindNameId->exchange(0) : 0;
             if (bindPid > 0) {
                 std::vector<const Track *> humans;
                 for (const auto &t : tracks) {
@@ -524,8 +621,9 @@ private:
                         a.title = QStringLiteral("BAŞKA CANLI");
                         a.detail = QStringLiteral("Hareket eden yabancı canlı");
                     }
+                    a.detail = QStringLiteral("Kamera %1 · ").arg(camId + 1) + a.detail;
                     if (m_rings[camId]) {
-                        a.clip = m_rings[camId]->lastSeconds(5, 4);
+                        a.clip = m_rings[camId]->lastSeconds(5, 2); // klip tamponu ~2 fps
                     }
                     emit alertRaised(a);
                 }
@@ -533,15 +631,15 @@ private:
                 overlays.push_back(o);
             }
 
-            emit frameReady(QImage(), overlays);
-
-            // Inference sonrası dinlen — sürekli full-speed YOLO CPU'yu %100 yapıyordu
-            const qint64 took = throttle.elapsed();
-            if (took < intervalMs) {
-                QThread::msleep(static_cast<unsigned long>(intervalMs - took));
-            } else {
-                QThread::msleep(5);
+            if (camId == m_activeId->load()) {
+                emit frameReady(QImage(), overlays);
             }
+            QThread::msleep(5); // kamera başına hız yukarıda intervalMs ile sınırlı
+        }
+
+        // Durdurulunca açık davranışların süreleri kaybolmasın
+        for (auto &s : states) {
+            s->behavior.reset();
         }
     }
 
@@ -558,7 +656,7 @@ private:
     PersonIdentityStore *m_people = nullptr;
     std::atomic<int> *m_bindNameId = nullptr;
     FarmEyeStore *m_farm = nullptr;
-    BehaviorAnalyzer m_behavior;
+    std::array<CameraRois, PipelineController::kMaxCameras> m_rois;
 };
 
 // ---------------------------------------------------------------------------
@@ -617,6 +715,14 @@ void PipelineController::setCameraUri(int camId, const QString &uri)
     }
 }
 
+void PipelineController::setCameraRois(int camId, const QRectF &water, const QRectF &feed)
+{
+    if (camId < 0 || camId >= kMaxCameras) {
+        return;
+    }
+    m_rois[camId] = {water, feed};
+}
+
 void PipelineController::setActiveCamera(int camId)
 {
     if (camId < 0 || camId >= kMaxCameras) {
@@ -665,7 +771,7 @@ void PipelineController::ensureWorkers()
             ringPtrs[i] = m_rings[i].get();
         }
 
-        m_inferWorker = new InferenceWorker(ringPtrs, &m_activeId, &m_people, &m_bindNameId, &m_farm);
+        m_inferWorker = new InferenceWorker(ringPtrs, &m_activeId, &m_people, &m_bindNameId, &m_farm, m_rois);
         m_inferWorker->moveToThread(&m_inferThread);
 
         connect(&m_inferThread, &QThread::finished, m_inferWorker, &QObject::deleteLater);
