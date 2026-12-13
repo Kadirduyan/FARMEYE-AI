@@ -38,25 +38,18 @@
 
 ## 📸 Uygulama ve Eğitim Ekran Görüntüleri
 
-### 1. Canlı İnek Tespiti ve Çoklu Uyarı Akışı (Qt6 OpenGL Arayüzü)
-![Canlı İnek Tespiti](docs/screenshots/01_live_cow_detection_ui.png)
+### 1. Kontrol Merkezi
+![Kontrol Merkezi](docs/screenshots/01_ui_control_center.png)
 
-### 2. Özel İnek Modelinin Fotoğraflar Üzerindeki Tespitleri (`yolov8n_cow`)
+### 2. Canlı İnek Takibi ve Uyarı Akışı
+> Kamera görüntüleri, veri setindeki fotoğraflardan hazırlanmış test videolarıdır.
+
+![Canlı inek takibi](docs/screenshots/02_ui_cow_tracking.png)
+
+### 3. Özel İnek Modelinin Fotoğraflar Üzerindeki Tespitleri (`yolov8n_cow`)
 > Bu görsel uygulamanın ekran görüntüsü değildir; [`capture_ui_screenshots.py`](scripts/capture_ui_screenshots.py) ile dört fotoğraftan oluşturulmuştur. Yemlik bölgesi örnek olarak çizilmiştir.
 
 ![Özel inek modeli tespit örnekleri](docs/screenshots/06_barn_4cam_cow_behavior_analysis.png)
-
-### 3. Kalıcı Kişi Kimliklendirme ve İsimlendirme Akışı (`PersonIdentityStore`)
-![Kalıcı Kişi Kimliklendirme](docs/screenshots/02_persistent_person_id_ui.png)
-
-### 4. Yabancı Canlı / İhlal Tespiti (`BAŞKA CANLI` Alarmı)
-![Yabancı Canlı Tespiti](docs/screenshots/03_foreign_animal_alert_ui.png)
-
-### 5. Çoklu Hedef Takibi ve Gerçek Zamanlı Sistem Telemetrisi (CPU / GPU / Ağ)
-![Çoklu Hedef Takibi](docs/screenshots/04_multi_target_tracking_ui.png)
-
-### 6. Kontrol Merkezi ve Başlangıç Görünümü
-![Kontrol Merkezi](docs/screenshots/05_control_center_ready_ui.png)
 
 ---
 
