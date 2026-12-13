@@ -156,6 +156,12 @@ int main(int argc, char **argv)
     m = mergeCowModel({det(12, 12, 112, 108, ObjectKind::Cow, 0.4f)}, {c});
     check(m.size() == 1 && m[0].score > 0.8f, "birlestirme: ayni inek iki kez sayilmiyor");
 
+    // COCO: 0 = insan, 19 = inek
+    const auto policy = applyClassPolicy({{0, 0, 50, 90, 0.40f, 0}, {60, 0, 99, 90, 0.60f, 0}, {0, 0, 50, 90, 0.30f, 19}});
+    check(policy.size() == 2 && policy[0].kind == ObjectKind::Human && policy[0].score > 0.5f
+              && policy[1].kind == ObjectKind::Cow,
+          "esik: zayif insan tespiti atiliyor, inek kaliyor");
+
     std::cout << (g_failed ? "BASARISIZ: " + std::to_string(g_failed) : std::string("TUM TESTLER GECTI")) << "\n";
     return g_failed ? 1 : 0;
 }

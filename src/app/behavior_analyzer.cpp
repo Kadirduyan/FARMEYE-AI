@@ -210,7 +210,7 @@ void BehaviorAnalyzer::update(int cameraId, int frameW, int frameH, const std::v
         return;
     }
     m_cameraId = cameraId;
-    const double dt = (std::min)(dtSec, 2.0);
+    const double dt = (std::min)(dtSec, 3.0);
 
     for (auto &kv : m_byTrack) {
         kv.second.missing += dt;

@@ -76,8 +76,7 @@ WORKDIR /app
 COPY --from=build /app/build/farmeye_engine /app/farmeye_engine
 COPY --from=build /app/build/FarmEyeAI /app/FarmEyeAI
 COPY config/ /app/config/
-COPY models/yolov8n.onnx /app/models/yolov8n.onnx
-COPY models/yolov8n_cow.onnx /app/models/yolov8n_cow.onnx
+COPY models/*.onnx /app/models/
 COPY src/ui/theme.qss /app/src/ui/theme.qss
 COPY scripts/ /app/scripts/
 
@@ -87,4 +86,4 @@ VOLUME ["/data"]
 
 # Varsayılan olarak konsol tabanlı gerçek zamanlı AI motorunu veya UI'ı çalıştırır
 ENTRYPOINT ["/app/farmeye_engine"]
-CMD ["/data/inekvideolar/videolar/1.mp4", "/app/models/yolov8n.onnx"]
+CMD ["/data/inekvideolar/videolar/1.mp4"]

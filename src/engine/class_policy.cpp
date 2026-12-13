@@ -57,7 +57,8 @@ std::vector<ClassifiedDetection> applyClassPolicy(const std::vector<Detection> &
     out.reserve(dets.size());
     for (const Detection &d : dets) {
         const ObjectKind kind = classifyCoco(d.classId);
-        if (kind == ObjectKind::Ignore) {
+        if (kind == ObjectKind::Ignore
+            || (kind == ObjectKind::Human && d.score < kHumanThreshold)) {
             continue;
         }
         ClassifiedDetection c;

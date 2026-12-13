@@ -26,6 +26,9 @@ public:
 
     // .onnx yolu (önerilen). .engine verilirse aynı klasördeki .onnx denenir.
     bool loadEngine(const std::string &modelPath);
+    // Klasördeki genel modelleri büyükten küçüğe dener (yolov8m → s → n); bu bilgisayarda
+    // kare başına maxMs'den yavaş kalanı atlayıp küçüğüne geçer. En küçük model hep kabul edilir.
+    bool loadBestGeneral(const std::string &modelDir, double maxMs = 400.0);
     void unload();
 
     // letterbox edilmiş 640 BGR kare (CV_8UC3)

@@ -18,7 +18,7 @@
 - **🐄 Özel Eğitilmiş YOLOv8 İnek Modeli (`yolov8n_cow.onnx`):**
   - Arkadan (`72` görüntü), yandan (`71` görüntü) ve önden/ahır içi (`25` görüntü + CBVD-5 video veri seti `3.199` kare etiketi) toplam **168 yüksek çözünürlüklü sahne ve 212 inek örneği** ile ince ayar (fine-tune) yapılmış özel model.
   - Doğrulama setinde **%92.5 Precision (Kesinlik)** ve normalize karmaşıklık matrisinde **%95 Doğru Pozitif (True Positive)** yakalama başarısı (mAP@50: 0.584).
-  - Program genel `yolov8n.onnx` ile birlikte çalıştırır: özel model genel modelin kaçırdığı inekleri ekler, insan ve diğer canlılarda genel modelin kararı geçerlidir.
+  - Program genel YOLOv8 modeliyle birlikte çalıştırır. Genel model olarak `yolov8m` → `yolov8s` → `yolov8n` sırasıyla bilgisayarın yeterince hızlı çalıştırabildiği (kare başına ≤ 400 ms) ilk model seçilir: özel model genel modelin kaçırdığı inekleri ekler, insan ve diğer canlılarda genel modelin kararı geçerlidir.
 - **📊 Gerçek Zamanlı İnek Davranış Analizi (`BehaviorAnalyzer` & `FarmEyeStore`):**
   - **Yemlik & Suluk ROI Takibi:** İneklerin yemlik ve suluk bölgelerinde geçirdiği günlük sürelerin saniye bazında SQLite (`farmeye.db`) veritabanına kaydedilmesi.
   - **Yatma / Dinlenme Tespiti:** Kutu, aynı ineğin ayaktaki ölçüsüne göre belirgin alçalıp yatıklaşır ve inek 3 saniye hareketsiz kalırsa yatma başlangıç/bitiş olayları (`LieStart`, `LieEnd`) kaydedilir.
@@ -46,10 +46,26 @@
 
 ![Canlı inek takibi](docs/screenshots/02_ui_cow_tracking.png)
 
-### 3. Özel İnek Modelinin Fotoğraflar Üzerindeki Tespitleri (`yolov8n_cow`)
+### 3. Kalabalık Yemlik ve Arkadan Görünen İnek
+![Kalabalık yemlik](docs/screenshots/03_ui_crowded_feeder.png)
+![Arkadan görünen inek](docs/screenshots/04_ui_rear_cow.png)
+
+### 4. Özel İnek Modelinin Fotoğraflar Üzerindeki Tespitleri (`yolov8n_cow`)
 > Bu görsel uygulamanın ekran görüntüsü değildir; [`capture_ui_screenshots.py`](scripts/capture_ui_screenshots.py) ile dört fotoğraftan oluşturulmuştur. Yemlik bölgesi örnek olarak çizilmiştir.
 
 ![Özel inek modeli tespit örnekleri](docs/screenshots/06_barn_4cam_cow_behavior_analysis.png)
+
+---
+
+## 📏 Tespit Ölçümleri
+Programın kurallarıyla, COCO val2017'den seçilen 337 etiketli fotoğrafta (87'si inekli) ölçüldü. Eşikler de aynı fotoğraflarda seçildi. Gerçek çiftlik ölçümü değildir.
+
+| | Önceki (`yolov8n`) | Şimdiki (`yolov8m`) |
+| :--- | :--- | :--- |
+| Bulunan inek/koyun | %64,8 | **%79,2** |
+| İnek kararlarının doğruluğu | %75,0 | **%86,0** |
+| "Başka canlı" sanılan büyük inek | 7 / 128 | **4 / 128** |
+| Doğru bulunan köpek/at | %69,9 | **%81,5** |
 
 ---
 
@@ -89,7 +105,9 @@ FARMEYE-AI/
 ├── config/
 │   └── cameras.json                # 4 kameralı RTSP / Webcam / MP4 kaynak yapılandırması
 ├── models/
-│   ├── yolov8n.onnx                # Çok sınıflı (İnek, İnsan, Başka Canlı) genel ONNX modeli
+│   ├── yolov8m.onnx                # Genel model (İnek, İnsan, Başka Canlı): en isabetli
+│   ├── yolov8s.onnx                # Genel model: orta hızlı bilgisayarlar için
+│   ├── yolov8n.onnx                # Genel model: yavaş bilgisayarlar için
 │   └── yolov8n_cow.onnx            # Çiftlik veri setiyle eğitilmiş özel inek ONNX modeli
 ├── src/
 │   ├── main.cpp                    # Qt6 masaüstü uygulaması giriş noktası
@@ -134,7 +152,7 @@ docker compose up --build
 
 # 2. Tekil video veya RTSP akışı üzerinde konsol motorunu çalıştırın
 docker compose run --rm farmeye-engine \
-  /data/inekvideolar/videolar/1.mp4 /app/models/yolov8n.onnx
+  /data/inekvideolar/videolar/1.mp4
 ```
 
 ---
@@ -159,7 +177,7 @@ cmake --build build --config Release
 deploy_and_run.bat
 
 # Konsol Motoru (Headless)
-./build/farmeye_engine webcam:0 models/yolov8n.onnx
+./build/farmeye_engine webcam:0
 ```
 
 ### Yemlik ve suluk bölgeleri
@@ -183,8 +201,8 @@ ctest --test-dir build --output-on-failure
 - Yatma, inek önce ayakta görülürse algılanır. Başka bir ineğin arkasında kalan kutu yanıltabilir.
 - İnek numaraları oturuma özeldir; kadrajdan uzun süre çıkan inek yeni numara alır.
 - Kalıcı kişi kimliği yüz tanıma değildir, üst gövdenin renk dağılımına dayanır; kıyafet değişirse karışabilir.
-- Arkadan görünen inek genel modelce "başka canlı" sayılabilir; kalabalık ahır görüntüsünde ineklerin bir kısmı kaçırılır.
-- Çıkarım CPU üzerinde, kamera başına yaklaşık 2 FPS çalışır.
+- Arkadan görünen inek nadiren "başka canlı" sayılabilir; kalabalık ahırda arkada veya demirlerin ardında kalan inekler hâlâ kaçırılabilir.
+- Çıkarım CPU üzerinde, 4 kamerada kamera başına yaklaşık 1–2 FPS çalışır (bilgisayara göre değişir).
 
 ---
 

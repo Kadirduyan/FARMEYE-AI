@@ -18,6 +18,12 @@ struct ClassifiedDetection : public Detection {
     std::string labelTr; // "inek" / "insan" / "başka canlı"
 };
 
+// 337 etiketli COCO val2017 fotoğrafında ölçülerek seçildi (README: Tespit Ölçümleri)
+constexpr float kGeneralThreshold = 0.25f;
+constexpr float kCowModelThreshold = 0.95f; // özel model düşük eşikte yanlış alarm ekliyor
+
+constexpr float kHumanThreshold = 0.45f; // altında yem yiyen ineği insan sanabiliyor
+
 ObjectKind classifyCoco(int classId);
 std::string kindToTurkish(ObjectKind kind);
 

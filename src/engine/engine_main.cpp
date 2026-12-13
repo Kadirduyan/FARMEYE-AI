@@ -8,7 +8,9 @@
 #include "tracking/tracker.h"
 
 #include <chrono>
+#include <algorithm>
 #include <filesystem>
+#include <thread>
 #include <iomanip>
 #include <iostream>
 #include <opencv2/imgcodecs.hpp>
@@ -55,6 +57,8 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    cv::setNumThreads(std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 2, 8));
+
     const std::string source = argv[1];
     const std::string modelPath = (argc >= 3) ? argv[2] : defaultModelPath();
 
@@ -63,7 +67,10 @@ int main(int argc, char **argv)
               << "Model : " << modelPath << "\n";
 
     farmeye::InferenceEngine engine;
-    if (!engine.loadEngine(modelPath)) {
+    const bool loaded =
+        (argc >= 3) ? engine.loadEngine(modelPath)
+                    : engine.loadBestGeneral(std::filesystem::path(modelPath).parent_path().string());
+    if (!loaded) {
         std::cerr << "Model yuklenemedi.\n";
         return 1;
     }
@@ -85,7 +92,6 @@ int main(int argc, char **argv)
 
     farmeye::Tracker tracker;
     farmeye::FrameBuffer frame;
-    bool savedDebug = false;
     int frameIndex = 0;
     int framesWithTracks = 0;
     const auto t0 = std::chrono::steady_clock::now();
@@ -99,19 +105,8 @@ int main(int argc, char **argv)
         farmeye::LetterboxMeta meta;
         cv::Mat input = farmeye::letterbox(bgr, meta, 640);
 
-        if (!savedDebug) {
-#if defined(FARMEYE_SOURCE_DIR)
-            const std::string dbg = std::string(FARMEYE_SOURCE_DIR) + "/models/debug_640.jpg";
-#else
-            const std::string dbg = "models/debug_640.jpg";
-#endif
-            cv::imwrite(dbg, input);
-            std::cout << "[debug] letterbox kaydedildi: " << dbg << "\n";
-            savedDebug = true;
-        }
-
         std::vector<farmeye::Detection> dets;
-        if (!engine.infer(input, dets)) {
+        if (!engine.infer(input, dets, farmeye::kGeneralThreshold)) {
             continue;
         }
 
@@ -123,7 +118,7 @@ int main(int argc, char **argv)
         auto classified = farmeye::applyClassPolicy(dets);
         if (cowEngine.isLoaded()) {
             std::vector<farmeye::Detection> cowDets;
-            cowEngine.infer(input, cowDets, 0.50f, 0.45f);
+            cowEngine.infer(input, cowDets, farmeye::kCowModelThreshold, 0.45f);
             for (auto &d : cowDets) {
                 farmeye::mapBoxToOriginal(d.x1, d.y1, d.x2, d.y2, meta);
             }

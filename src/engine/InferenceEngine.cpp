@@ -1,6 +1,7 @@
 #include "InferenceEngine.h"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 
@@ -64,6 +65,30 @@ bool InferenceEngine::loadEngine(const std::string &modelPath)
         m_loaded = false;
         return false;
     }
+}
+
+bool InferenceEngine::loadBestGeneral(const std::string &modelDir, double maxMs)
+{
+    const char *names[] = {"yolov8m.onnx", "yolov8s.onnx", "yolov8n.onnx"};
+    const cv::Mat blank(m_inputSize, m_inputSize, CV_8UC3, cv::Scalar(114, 114, 114));
+    for (const char *name : names) {
+        const std::filesystem::path path = std::filesystem::path(modelDir) / name;
+        if (!std::filesystem::exists(path) || !loadEngine(path.string())) {
+            continue;
+        }
+        std::vector<Detection> ignored;
+        infer(blank, ignored); // ilk çağrı ağı kurar, ölçüme katılmaz
+        const auto t0 = std::chrono::steady_clock::now();
+        infer(blank, ignored);
+        infer(blank, ignored);
+        const double ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 2.0;
+        std::cout << "[InferenceEngine] " << name << ": kare basina " << static_cast<int>(ms) << " ms\n";
+        if (ms <= maxMs || std::string(name) == "yolov8n.onnx") {
+            return true;
+        }
+    }
+    return m_loaded; // küçüğü yoksa yavaş da olsa son yüklenen kullanılır
 }
 
 void InferenceEngine::unload()

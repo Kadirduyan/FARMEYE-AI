@@ -256,11 +256,19 @@ private:
     bool loadModels(InferenceEngine &general, InferenceEngine &cow)
     {
         const QString model = resolveModelPath();
-        if (!general.loadEngine(model.toStdString())) {
+        const QFileInfo info(model);
+        bool custom = false;
+        {
+            std::lock_guard<std::mutex> lock(m_modelMutex);
+            custom = !m_modelPath.isEmpty();
+        }
+        emit statusMessage(QStringLiteral("Model hazırlanıyor…"));
+        const bool ok = custom ? general.loadEngine(model.toStdString())
+                               : general.loadBestGeneral(info.absolutePath().toStdString());
+        if (!ok) {
             return false;
         }
         cow.unload();
-        const QFileInfo info(model);
         const QString cowPath = info.absolutePath() + QStringLiteral("/yolov8n_cow.onnx");
         if (info.fileName() != QStringLiteral("yolov8n_cow.onnx") && QFileInfo::exists(cowPath)
             && cow.loadEngine(cowPath.toStdString())) {
@@ -329,7 +337,7 @@ private:
         int nextCam = 0;
         int shownCam = -1;
 
-        constexpr int kInferFps = 2; // 640 YOLO pahalı — 2 fps takip için yeterli
+        constexpr int kInferFps = 2; // kamera başına üst sınır; büyük modelde pratikte ~1 fps
         constexpr int kInput = 640; // model sabit 640
         const qint64 intervalMs = 1000 / kInferFps;
 
@@ -405,15 +413,14 @@ private:
             cv::Mat input = letterbox(bgr, meta, kInput);
 
             std::vector<Detection> dets;
-            // Telefon ekranındaki inek fotoğrafları için daha düşük eşik
-            engine.infer(input, dets, 0.18f, 0.45f);
+            engine.infer(input, dets, kGeneralThreshold, 0.45f);
             for (auto &d : dets) {
                 mapBoxToOriginal(d.x1, d.y1, d.x2, d.y2, meta);
             }
             auto classified = suppressNestedHumans(applyClassPolicy(dets));
             if (cowEngine.isLoaded()) {
                 std::vector<Detection> cowDets;
-                cowEngine.infer(input, cowDets, 0.50f, 0.45f);
+                cowEngine.infer(input, cowDets, kCowModelThreshold, 0.45f);
                 for (auto &d : cowDets) {
                     mapBoxToOriginal(d.x1, d.y1, d.x2, d.y2, meta);
                 }

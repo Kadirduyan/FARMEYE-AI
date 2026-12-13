@@ -10,7 +10,7 @@ services:
       - ./config:/app/config
       - ./models:/app/models
       - ./data:/data
-    command: ["/data/inekvideolar/videolar/1.mp4", "/app/models/yolov8n.onnx"]
+    command: ["/data/inekvideolar/videolar/1.mp4"]
     restart: unless-stopped
 
   farmeye-ui:

@@ -73,6 +73,12 @@ MainWindow::MainWindow(QWidget *parent)
         });
         QTimer::singleShot(11400, this, [this, shotDir]() {
             this->grab().save(shotDir + QStringLiteral("/03_barn_feeder_monitoring.png"));
+            if (m_cameras) {
+                m_cameras->selectCamera(3);
+            }
+        });
+        QTimer::singleShot(15000, this, [this, shotDir]() {
+            this->grab().save(shotDir + QStringLiteral("/04_side_cow_tracking.png"));
             qApp->quit();
         });
     }

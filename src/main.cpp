@@ -4,12 +4,14 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QSurfaceFormat>
+#include <algorithm>
 #include <opencv2/core.hpp>
+#include <thread>
 
 int main(int argc, char *argv[])
 {
-    // DNN tüm çekirdekleri yakmasın — sistem akıcı kalsın
-    cv::setNumThreads(2);
+    // DNN çekirdeklerin en fazla yarısını (en çok 8) kullansın — arayüz akıcı kalsın
+    cv::setNumThreads(std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 2, 8));
 
     QSurfaceFormat fmt;
     fmt.setDepthBufferSize(24);
